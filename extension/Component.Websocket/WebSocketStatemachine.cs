@@ -7,31 +7,31 @@ namespace Component.Websocket;
 
 public class WebSocketStateMachine : IDisposable
 {
-
-	public enum OperationalState
-	{
-		Empty, //- _websocket is not created
-		Abort, //- _websocket is exist but with no connection (can be aborted)
-		Idle, Text, Binary //- Working States
-	}
-	public readonly record struct OutboundMessage(ReadOnlyMemory<byte> messageBytes, WebSocketMessageType messageType, bool endOfMessage);
-	public readonly record struct InboundMessage(ReadOnlyMemory<byte> bytes, WebSocketMessageType messageType, bool endOfMessage);
-
 	private Task? _mainLoop { get; set; }
 	private WebSocket? _webSocket;
 	private readonly ILogger Logger;
 	private readonly IWebsocketWorker _websocketWorker;
 	internal readonly CancellationTokenSource InternalCts;
 	private readonly Channel<OutboundMessage> _outBoundChannel = Channel.CreateUnbounded<OutboundMessage>();
-	private bool _processing = false;
 
-	public WebSocketStateMachine(WebsocketWorker websocketWorker, ILogger logger)
+	private Memory<byte>? BufferMemoryInternal { get; set; }
+	private Memory<byte> BufferMemory
+	{
+		get => BufferMemoryInternal ?? throw new NullReferenceException("Websocket buffer is null.");
+		set
+		{
+			BufferMemoryInternal = value;
+		}
+	}
+	private bool _processing => BufferMemoryInternal is not null && BufferMemory.IsEmpty;
+
+	public WebSocketStateMachine(IWebsocketWorker websocketWorker, ILogger logger)
 	{
 		_websocketWorker = websocketWorker;
 		Logger = logger;
 		InternalCts = new();
 	}
-	public WebSocketStateMachine(WebsocketWorker websocketWorker, ILogger logger, ReadOnlySpan<CancellationToken> cts)
+	public WebSocketStateMachine(IWebsocketWorker websocketWorker, ILogger logger, ReadOnlySpan<CancellationToken> cts)
 	{
 		_websocketWorker = websocketWorker;
 		Logger = logger;
@@ -42,10 +42,10 @@ public class WebSocketStateMachine : IDisposable
 	{
 		get
 		{
-			if (_webSocket is null) return OperationalState.Empty;
-			return (_webSocket.State) switch
+			return (_webSocket) switch
 			{
-				WebSocketState.Open => _processing ? OperationalState.Text : OperationalState.Idle,
+				null => OperationalState.Empty,
+				{ State: WebSocketState.Open } => _processing ? OperationalState.Working : OperationalState.Idle,
 				_ => OperationalState.Abort
 			};
 		}
@@ -130,23 +130,21 @@ public class WebSocketStateMachine : IDisposable
 	{
 		try
 		{
-			// 64KB buffer for reading chunks.
-			var buffer = (new byte[_websocketWorker.BufferSize]).AsMemory<byte>();
+			// buffer for reading chunks.
+			BufferMemory = (new byte[_websocketWorker.BufferSize]).AsMemory<byte>();
 
 			while (_webSocket?.State == WebSocketState.Open)
 			{
-				_processing = false;
-				var result = await _webSocket.ReceiveAsync(buffer, ct);
-				_processing = true;
+				var result = await _webSocket.ReceiveAsync(BufferMemory, ct);
 
 				if (result.MessageType is WebSocketMessageType.Close)
 				{
 					await CloseAcknowledgedAsync();
 					break;
 				}
-				var slice = buffer[..result.Count];
+				var slice = BufferMemory[..result.Count];
 				_websocketWorker.DoAssemble(new(slice, result.MessageType, result.EndOfMessage));
-				buffer.Span.Clear(); //- Clear buffer
+				BufferMemory.Span.Clear(); //- Clear buffer
 			}
 		}
 		catch (OperationCanceledException) { }
@@ -175,11 +173,11 @@ public class WebSocketStateMachine : IDisposable
 	{
 		if (!InternalCts.IsCancellationRequested)
 		{
-			// 1. Cancel any active ReceiveAsync blocking calls
+			// Cancel any active ReceiveAsync blocking calls
 			InternalCts.Cancel();
 			InternalCts.Dispose();
 
-			// 2. Safely dispose the native WebSocket resources
+			// Dispose the native WebSocket resources
 			_webSocket?.Dispose();
 			_webSocket = null;
 			_mainLoop = null;
