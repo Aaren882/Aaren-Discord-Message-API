@@ -1,32 +1,40 @@
 using System.Net.WebSockets;
 using System.Threading.Channels;
 using Components.Entity;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using static ServiceConnection.ServiceStartup;
 
 namespace ServiceConnection.WebService;
 
 public sealed class ServiceRequestHandler
 {
 	private static readonly Channel<Arma3PayloadServiceRequest> channel = Channel.CreateUnbounded<Arma3PayloadServiceRequest>();
-	private readonly ILogger logger;
-	public ServiceRequestHandler(ILogger<ServiceRequestHandler> logger)
+	private readonly ILogger Logger;
+	private readonly IServiceProvider ServiceProvider;
+	private ServiceInteractions ServiceInteractions => ServiceProvider.GetRequiredService<ServiceInteractions>();
+
+	public ServiceRequestHandler(
+		ILogger<ServiceRequestHandler> logger,
+		IServiceProvider serviceProvider
+	)
 	{
-		this.logger = logger;
+		Logger = logger;
+		ServiceProvider = serviceProvider;
 		Task.Run(() => BackgroundAsync());
 	}
 	internal bool TryAddRequest(Arma3PayloadServiceRequest request)
 	{
-		ArgumentNullException.ThrowIfNull(ServiceStartup.ServiceInteractions);
+		ArgumentNullException.ThrowIfNull(ServiceInteractions);
 		return channel.Writer.TryWrite(request);
 	}
 
 	private async ValueTask GetRespond(Arma3PayloadServiceRequest request)
 	{
-		var serviceInteractions = ServiceStartup.ServiceInteractions;
-		ArgumentNullException.ThrowIfNull(serviceInteractions);
-		ArgumentNullException.ThrowIfNull(RptFileDirectory);
-		FileInfo RPTFileInfo = new(RptFileDirectory);
+		// var serviceInteractions = ServiceProvider.GetRequiredService<ServiceInteractions>();
+		var RptDir = ServiceInteractions.RPTFile;
+		ArgumentNullException.ThrowIfNull(RptDir);
+
+		FileInfo RPTFileInfo = new(RptDir);
 
 		//- which action should do
 		Func<ValueTask>? task = null;
@@ -40,7 +48,7 @@ public sealed class ServiceRequestHandler
 					RPTFileInfo.CreationTime
 				);
 				request = request with { Payload = RptLineMetaData };
-				task = () => serviceInteractions.WsClient.SendRptLinesAsync(serviceInteractions!.AccessName, RptFileDirectory, RptLineMetaData, 50);
+				task = () => ServiceInteractions.WsClient.SendRptLinesAsync(ServiceInteractions!.AccessName, RptDir, RptLineMetaData, 50);
 				break;
 			case 2: //- RequestRpt
 
@@ -53,23 +61,23 @@ public sealed class ServiceRequestHandler
 				);
 
 				request = request with { Payload = BinaryMetaData };
-				task = () => serviceInteractions.WsClient.SendBinaryAsync(serviceInteractions!.AccessName, RptFileDirectory, BinaryMetaData);
+				task = () => ServiceInteractions.WsClient.SendBinaryAsync(ServiceInteractions!.AccessName, RptDir, BinaryMetaData);
 				break;
 			default:
 				throw new ArgumentOutOfRangeException(nameof(request), $"Unsupported Request: {request}");
 		}
 
 		//- Put respond into websocket queue first
-		logger.LogInformation("Processing request: {request}", request);
+		Logger.LogInformation("Processing request: {request}", request);
 
 		//- Send MetaData
 		var payload = request.ToJsonBytes();
-		await serviceInteractions.WsClient.SendAsync(payload, WebSocketMessageType.Text, true);
+		await ServiceInteractions.WsClient.SendAsync(payload, WebSocketMessageType.Text, true);
 		await task.Invoke();
 	}
 	private async Task BackgroundAsync()
 	{
-		logger.LogInformation("{Service} service started. HashCode : {HashCode}, Thread : {ThreadID}", nameof(ServiceRequestHandler), channel.GetHashCode(), Environment.CurrentManagedThreadId);
+		Logger.LogInformation("{Service} service started. HashCode : {HashCode}, Thread : {ThreadID}", nameof(ServiceRequestHandler), channel.GetHashCode(), Environment.CurrentManagedThreadId);
 		await foreach (var request in channel.Reader.ReadAllAsync())
 		{
 			try
@@ -78,15 +86,15 @@ public sealed class ServiceRequestHandler
 			}
 			catch (ArgumentNullException ex)
 			{
-				logger.LogWarning(ex, "Request processing failed due to null argument.");
+				Logger.LogWarning(ex, "Request processing failed due to null argument.");
 			}
 			catch (ArgumentOutOfRangeException ex)
 			{
-				logger.LogWarning(ex, "Invalid request.");
+				Logger.LogWarning(ex, "Invalid request.");
 			}
 			catch (Exception ex)
 			{
-				logger.LogError(ex, "An error occurred while processing the request.");
+				Logger.LogError(ex, "An error occurred while processing the request.");
 			}
 		}
 	}

@@ -1,96 +1,57 @@
 using System.Net.Sockets;
-using ExtensionComponents;
-using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ServiceConnection.Tools;
 using ServiceConnection.WebService;
 
 namespace ServiceConnection;
 
-public static class ServiceStartup
+public class ServiceStartup(
+	ILogger<ServiceStartup> logger,
+	ServiceInteractions serviceInteractions
+)
 {
 	public static bool ExtensionInit { get; private set; }
-	internal static DateTime ExtensionInitTime = DateTime.Now; //- must be static
-	private static string? _RptFileDirectory { get; set; }
-	public static string RptFileDirectory
+	internal static DateTime ExtensionInitTime = DateTime.Now;
+	/* private string? _RptFileDirectory = serviceInteractions.GetCurrentRpt();
+	public string RptFileDirectory
 	{
 		get => _RptFileDirectory ?? throw new NullReferenceException($"{nameof(RptFileDirectory)} has not been set.");
 		set => _RptFileDirectory = value;
-	}
+	} */
 
-	private static ServiceInteractions? _ServiceInteractions { get; set; }
-	public static ServiceInteractions ServiceInteractions
+	/* private ServiceInteractions? _ServiceInteractions { get; set; }
+	public ServiceInteractions ServiceInteractions
 	{
 		get => _ServiceInteractions ?? throw new NullReferenceException("ServiceInteractions has not been set.");
 		private set => _ServiceInteractions = value;
-	}
+	} */
 
-	public static void InitConfiguration(
-		this IServiceProvider serviceProvider
-	)
-	{
-		//- out-dated
-		// ExtensionStartup.SetDefaultLoggers(tracer, logger); //- Init Default Logger
-		// serviceProvider.ExtensionInitConfiguration(); //- Init Extension Configuration
-		_ServiceInteractions = serviceProvider.GetService<ServiceInteractions>();
-
-		if (ServiceInteractions != null)
-		{
-			RptFileDirectory = Util.GetCurrentRpt();
-			ExtensionStartup.Logger(null, "Registered RPT File : " + RptFileDirectory);
-		}
-
-		/* try
-		{
-			
-
-			ExtensionStartup.Tracer(nameof(ExtensionStartup.LocalServices), "Local Services Initialized");
-		}
-		catch (Exception e) when (e is SocketException or HttpRequestException)
-		{
-			ExtensionStartup.Logger(e, "No Backend Connection.");
-		}
-		catch (Exception e)
-		{
-			ExtensionStartup.Logger(e, "Initialization Failed");
-		} */
-	}
-
-	public static async Task InitializeAsync(string accessName, string profilName)
+	public async Task InitializeAsync(string accessName, string profileName)
 	{
 		ArgumentNullException.ThrowIfNull(accessName);
-		ArgumentNullException.ThrowIfNull(profilName);
-		if (ServiceInteractions == null)
-		{
-			throw new InvalidOperationException("ServiceInteractions not initialized. Call InitConfiguration first.");
-		}
+		ArgumentNullException.ThrowIfNull(profileName);
 
 		ExtensionInit = true;
 
-		//- Create
+		//- Start the Initial Connection
 		try
 		{
-			ExtensionStartup.Logger(null, "Initializing WebSocket Connection");
-			await ServiceInteractions.EstablishWebSocketConnection(accessName, profilName);
+			logger.LogInformation(null, "Initializing WebSocket Connection");
+			await serviceInteractions.EstablishWebSocketConnection(accessName, profileName);
 		}
 		catch (Exception e) when (e is SocketException or HttpRequestException)
 		{
-			ExtensionStartup.Logger(e, "No Backend Connection.");
-		}
-		catch (Exception e)
-		{
-			ExtensionStartup.Logger(e, null);
+			logger.LogWarning(e, "No Backend Connection.");
 		}
 	}
 
-	public static async Task ShutdownAsync()
+	public async Task ShutdownAsync()
 	{
-		if (ServiceInteractions == null)
-		{
+		if (serviceInteractions == null)
 			throw new InvalidOperationException("ServiceInteractions not initialized. Call InitConfiguration first.");
-		}
 
-		ExtensionStartup.Logger(null, "Shutting down WebSocket Connection");
-		await ServiceInteractions.DisconnectWebSocket();
+		logger.LogInformation("Shutting down WebSocket Connection");
+		await serviceInteractions.DisconnectWebSocket();
 		ExtensionInit = false;
 	}
 }

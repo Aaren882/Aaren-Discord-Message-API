@@ -5,8 +5,9 @@ using System.Text.Json;
 using Components.Entity;
 using DiscordMessageAPI.ServiceConnection.WebService;
 using DiscordMessageAPIService.Service;
-using ExtensionComponents.Tools;
 using Microsoft.Extensions.Logging;
+using Util = ServiceConnection.Tools.Util;
+using ExtensionUtil = ExtensionComponents.Tools.Util;
 
 namespace ServiceConnection.WebService;
 
@@ -60,19 +61,25 @@ public sealed class ServiceInteractions
 		callbackRegistry.Callback(profileUpdated);
 	};
 
-	private string? _RPTFileDirectory { get; set; }
+	public string? RPTFile;
+	private string? _RPTFileDirectory;
 	public string RPTFileDirectory
 	{
 		get => _RPTFileDirectory ?? DefaultRPTFileDirectory;
-		internal set => _RPTFileDirectory = value;
+		set => _RPTFileDirectory = value;
 	}
+
 	public string DefaultRPTFileDirectory
 	{
 		get => ServiceSecret.RPT_Directory
 			?? throw new DirectoryNotFoundException("The \"RPTDirectory\" path was not initialized or found correctly.");
 	}
 
-	public ServiceInteractions(ILogger<ServiceInteractions> logger, WebsocketClient websocket, RVCallbackRegistry callbackRegistry)
+	public ServiceInteractions(
+		ILogger<ServiceInteractions> logger,
+		WebsocketClient websocket,
+		RVCallbackRegistry callbackRegistry
+	)
 	{
 		Logger = logger;
 		CallbackRegistry = callbackRegistry;
@@ -81,6 +88,8 @@ public sealed class ServiceInteractions
 		try
 		{
 			ServiceSecret = GetServiceSecret();
+			RPTFile = GetCurrentRpt(); //- Set RPT directory
+			logger.LogInformation("Registered RPT File : {Directory}", RPTFile);
 		}
 		catch (FileNotFoundException ex)
 		{
@@ -175,8 +184,8 @@ public sealed class ServiceInteractions
 	{
 		Logger.LogInformation("Sending profileConfig.");
 
-		var fileList = configuration.GetTemplateFileList(Util.AssemblyPath);
-		var payloadBinaries = configuration.ToPayloadBinaryList(Util.AssemblyPath);
+		var fileList = configuration.GetTemplateFileList(ExtensionUtil.AssemblyPath);
+		var payloadBinaries = configuration.ToPayloadBinaryList(ExtensionUtil.AssemblyPath);
 		Arma3PayloadUpdateDB payloadUpdateDB = new(
 			new UpdateAndSaveProfile(payloadBinaries, configuration)
 		);
@@ -332,10 +341,10 @@ public sealed class ServiceInteractions
 	}
 	public ProfileConfiguration GetServiceProfile(string profileName)
 	{
-		var filePath = Path.Combine(Util.AssemblyPath, "profiles", profileName + ".json");
+		var filePath = Path.Combine(ExtensionUtil.AssemblyPath, "profiles", profileName + ".json");
 		Logger.LogInformation("Profile \"{Profile}\" file - {Path}", profileName, Path.GetFullPath(filePath));
 
-		var profileString = Util.ParseJson(filePath)
+		var profileString = ExtensionUtil.ParseJson(filePath)
 			?? throw new FileNotFoundException($"Profile file '{filePath}' not found or could not be parsed.");
 
 		Logger.LogTrace("UpdateServiceProfile : {Profile}", profileString);
@@ -347,7 +356,7 @@ public sealed class ServiceInteractions
 		Logger.LogInformation("Profile : {FullProfile}", profileConfiguration);
 
 		//- Add Assembly Prefix
-		string[] clientProfileConfig = profileConfiguration.Configuration.GetTemplateFileList(Util.AssemblyPath);
+		string[] clientProfileConfig = profileConfiguration.Configuration.GetTemplateFileList(ExtensionUtil.AssemblyPath);
 		Logger.LogInformation("clientProfileConfig : Length - {Length}, Configuration - {Config}", clientProfileConfig.Length, profileConfiguration.Configuration);
 
 		profileConfiguration = profileConfiguration with
@@ -360,7 +369,7 @@ public sealed class ServiceInteractions
 	}
 	private Arma3ServiceSecret GetServiceSecret()
 	{
-		var secretString = Util.ParseJson(Secret);
+		var secretString = ExtensionUtil.ParseJson(Secret);
 		var tokenPayload = JsonSerializer.Deserialize(
 			secretString,
 			Arma3PayloadJsonSerializerContext.Default.Arma3ServiceSecret

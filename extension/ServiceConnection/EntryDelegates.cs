@@ -6,8 +6,7 @@ using DiscordMessageAPIService.Service;
 using ExtensionComponents.Entity;
 using ExtensionComponents.Tools;
 using Microsoft.Extensions.Logging;
-using static ExtensionComponents.ExtensionStartup;
-using static ServiceConnection.ServiceStartup;
+using ServiceConnection.WebService;
 using ServiceConnectionUtil = ServiceConnection.Tools.Util;
 
 #pragma warning disable CA1822
@@ -16,14 +15,22 @@ namespace ServiceConnection;
 public sealed class EntryDelegates : EntryDelegatesBase
 {
 	private readonly Channel<Func<Task>> channel = Channel.CreateBounded<Func<Task>>(100);
+	private readonly ServiceStartup ServiceStartup;
+	private readonly ServiceInteractions ServiceInteractions;
 	private readonly RVCallbackRegistry CallbackRegistry;
+	private string RptDir => ServiceInteractions.RPTFileDirectory;
+
 	public EntryDelegates(
 		ILogger<EntryDelegates> logger,
 		IServiceProvider serviceProvider,
+		ServiceStartup serviceStartup,
+		ServiceInteractions serviceInteractions,
 		RVCallbackRegistry callbackRegistry
 	) : base(logger, serviceProvider)
 	{
 		GetActionsMap<EntryDelegates>();
+		ServiceStartup = serviceStartup;
+		ServiceInteractions = serviceInteractions;
 		CallbackRegistry = callbackRegistry;
 		Task.Run(() => ChannelExecuteLoopAsync());
 	}
@@ -69,8 +76,9 @@ public sealed class EntryDelegates : EntryDelegatesBase
 			?? throw new NullReferenceException("RPT_Directory must be defined in the profile configuration or the default settings (Secret.json).");
 
 		ServiceInteractions.RPTFileDirectory = rptDir;
-		ServiceStartup.RptFileDirectory = ServiceConnectionUtil.GetCurrentRpt();
-		Logger.LogInformation("Update RPT File : {RptFileDirectory}", RptFileDirectory);
+		ServiceInteractions.RPTFile = ServiceInteractions.GetCurrentRpt();
+		// ServiceStartup.RptFileDirectory = ServiceInteractions.GetCurrentRpt();
+		Logger.LogInformation("Update RPT File : {RptDir}", RptDir);
 
 		//- Callback
 		var configString = JsonSerializer.Serialize(
@@ -89,7 +97,7 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	}
 	internal RVResult GetCurrentRpt(in RVMethod method, string[] args)
 	{
-		return method.Ok(ServiceConnectionUtil.GetCurrentRpt());
+		return method.Ok(ServiceInteractions.RPTFile);
 	}
 
 	/// <summary>
@@ -108,7 +116,7 @@ public sealed class EntryDelegates : EntryDelegatesBase
 		ArgumentNullException.ThrowIfNull(accessName);
 		ArgumentNullException.ThrowIfNull(profileName);
 
-		if (!TryAddTask(() => InitializeAsync(accessName, profileName)))
+		if (!TryAddTask(() => ServiceStartup.InitializeAsync(accessName, profileName)))
 			return method.Fail("Cannot Add a new request to EntryDelegates.Channel");
 
 		return method.Ok();
@@ -122,7 +130,7 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	/// <returns></returns>
 	internal RVResult DisconnectWebSocket(in RVMethod method, string[] args)
 	{
-		if (!TryAddTask(() => ShutdownAsync()))
+		if (!TryAddTask(() => ServiceStartup.ShutdownAsync()))
 			return method.Fail("Cannot Add a new request to EntryDelegates.Channel");
 
 		return method.Ok();
@@ -190,7 +198,7 @@ public sealed class EntryDelegates : EntryDelegatesBase
 		if (!method.TryParseArg<int>(0, out var linesCount))
 			throw new Exception("INCORRECT NUMBER OF ARGUMENTS");
 
-		ServiceInteractions.SendWebSocketRptLines(RptFileDirectory, linesCount);
+		ServiceInteractions.SendWebSocketRptLines(RptDir, linesCount);
 
 		return method.Ok();
 	}
