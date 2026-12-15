@@ -369,4 +369,19 @@ public sealed class ServiceInteractions
 		Logger.LogTrace("GetServiceSecret : {Secret}", secretString);
 		return tokenPayload;
 	}
+
+	public string GetCurrentRpt()
+	{
+		var dateTimeOffset = ServiceStartup.ExtensionInitTime;
+
+		Logger.LogDebug("[{Method}] RPTFileDirectory : {path}, StartTimeOffset : {dateTimeOffset:F}", nameof(GetCurrentRpt), RPTFileDirectory, dateTimeOffset);
+
+		var fileInfo = Util.GetDirectoryFiles(RPTFileDirectory)
+			.Where(
+				x => x.Extension == ".rpt" && dateTimeOffset > x.CreationTime
+			)
+			.MaxBy(x => x.CreationTime);
+
+		return fileInfo?.FullName ?? throw new FileNotFoundException($"No file exist in : {RPTFileDirectory}");
+	}
 }
