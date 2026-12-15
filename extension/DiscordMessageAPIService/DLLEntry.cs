@@ -37,13 +37,10 @@ public class DllEntry : IRVRuntimeStarter
 	public void Configure(RVRuntimeBuilder builder)
 	{
 		builder.Services
-			.AddSingleton<EntryDelegatesBase, EntryDelegates>()
-			.AddSingleton<ServiceInteractions>()
-			.AddSingleton<ILocalServices, LocalServices>()
-			.AddSingleton<ServiceRequestHandler>()
-			.AddSingleton<WebsocketClient>()
-			.AddSingleton<RVCallContextRegistry>()
-			.AddSingleton<RVCallbackRegistry>();
+				.AddSingleton<ILocalServices, LocalServices>()
+				.AddSingleton<RVCallContextRegistry>()
+				.AddSingleton<RVCallbackRegistry>()
+				.AddConnectionServices();
 
 		//- Assembly Info
 		var assembly = typeof(DllEntry).GetTypeInfo().Assembly;
@@ -97,9 +94,6 @@ public class DllEntry : IRVRuntimeStarter
 	public static RVResult RVExtensionVersion(in RVMethod method)
 	{
 		InformationalVersion = RVRuntime<DllEntry>.Version[..(method.OutputSize - 1)];
-		RVRuntime<DllEntry>
-				.ServiceProvider
-				.InitConfiguration();
 
 		return method.Ok(InformationalVersion);
 	}
