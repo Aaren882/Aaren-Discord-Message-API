@@ -25,22 +25,23 @@ public static class ServiceStartup
 	}
 
 	public static void InitConfiguration(
-		this IServiceProvider serviceProvider,
-		Action<string, string> tracer,
-		Action<Exception?, string> logger
+		this IServiceProvider serviceProvider
 	)
 	{
-		ExtensionStartup.SetDefaultLoggers(tracer, logger); //- Init Default Logger
-		ExtensionStartup.InitConfiguration(serviceProvider); //- Init Extension Configuration
+		//- out-dated
+		// ExtensionStartup.SetDefaultLoggers(tracer, logger); //- Init Default Logger
+		// serviceProvider.ExtensionInitConfiguration(); //- Init Extension Configuration
 		_ServiceInteractions = serviceProvider.GetService<ServiceInteractions>();
 
-		try
+		if (ServiceInteractions != null)
 		{
-			if (ServiceInteractions != null)
-			{
-				RptFileDirectory = Util.GetCurrentRpt();
-				ExtensionStartup.Logger(null, "Registered RPT File : " + RptFileDirectory);
-			}
+			RptFileDirectory = Util.GetCurrentRpt();
+			ExtensionStartup.Logger(null, "Registered RPT File : " + RptFileDirectory);
+		}
+
+		/* try
+		{
+			
 
 			ExtensionStartup.Tracer(nameof(ExtensionStartup.LocalServices), "Local Services Initialized");
 		}
@@ -51,7 +52,7 @@ public static class ServiceStartup
 		catch (Exception e)
 		{
 			ExtensionStartup.Logger(e, "Initialization Failed");
-		}
+		} */
 	}
 
 	public static async Task InitializeAsync(string accessName, string profilName)

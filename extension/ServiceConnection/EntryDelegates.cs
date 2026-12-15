@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Threading.Channels;
+using ArmaExtension.NET.RV;
 using Components.Entity;
+using DiscordMessageAPIService.Service;
 using ExtensionComponents.Entity;
 using ExtensionComponents.Tools;
 using Microsoft.Extensions.Logging;
@@ -13,47 +15,51 @@ namespace ServiceConnection;
 
 public sealed class EntryDelegates : EntryDelegatesBase
 {
-	private static readonly Channel<Func<Task>> channel = Channel.CreateBounded<Func<Task>>(100);
-	public EntryDelegates(ILogger<EntryDelegates> logger) : base(logger)
+	private readonly Channel<Func<Task>> channel = Channel.CreateBounded<Func<Task>>(100);
+	private readonly RVCallbackRegistry CallbackRegistry;
+	public EntryDelegates(
+		ILogger<EntryDelegates> logger,
+		IServiceProvider serviceProvider,
+		RVCallbackRegistry callbackRegistry
+	) : base(logger, serviceProvider)
 	{
-		ActionsDict = GetActionsMap<EntryDelegates>();
+		GetActionsMap<EntryDelegates>();
+		CallbackRegistry = callbackRegistry;
 		Task.Run(() => ChannelExecuteLoopAsync());
 	}
 
-	private static async Task ChannelExecuteLoopAsync()
+	private async Task ChannelExecuteLoopAsync()
 	{
 		await foreach (var item in channel.Reader.ReadAllAsync())
 		{
 			await item();
 		}
 	}
-	private static bool TryAddTask(Func<Task> action)
+	private bool TryAddTask(Func<Task> action)
 	{
 		return channel.Writer.TryWrite(action);
 	}
 
-	internal static int GetDirectoryFileNames(IOutputBuilder output, string[] args, int argCount)
+	internal RVResult GetDirectoryFileNames(in RVMethod method, string[] args)
 	{
-		var path = args[0];
-		Logger.LogDebug("Getting directory file names for path: {Path}", path);
+		// var path = args[0];
+		Logger.LogDebug("Getting directory file names for path: {Path}", args);
 
-		var fileNames = ServiceConnectionUtil.GetDirectoryFileNames(path);
-		output.Append($"[\"{string.Join("\",\"", fileNames)}\"]");
+		var fileNames = ServiceConnectionUtil.GetDirectoryFileNames("profiles");
 
-		return fileNames.Count;
+		return method.Ok($"[\"{string.Join("\",\"", fileNames)}\"]", code: fileNames.Count);
 	}
 
-	internal static int GetDirectoryFilesDateTime(IOutputBuilder output, string[] args, int argCount)
+	internal RVResult GetDirectoryFilesDateTime(in RVMethod method, string[] args)
 	{
 		var fileInfos = ServiceConnectionUtil.GetFilesFileInfos(args)
 			.Select(x =>
 				((DateTimeOffset)x.LastWriteTime).ToUnixTimeSeconds()
-			).ToList();
+			).ToArray();
 
-		output.Append($"[\"{string.Join("\",\"", fileInfos)}\"]");
-		return fileInfos.Count;
+		return method.Ok($"[\"{string.Join("\",\"", fileInfos)}\"]", code: fileInfos.Length);
 	}
-	internal static int UpdateRptDirectory(IOutputBuilder output, string[] args, int argCount)
+	internal RVResult UpdateRptDirectory(in RVMethod method, string[] args)
 	{
 		var profileName = args[0] ?? throw new ArgumentException("Profile name must be provided.");
 		var profileConfig = ServiceInteractions.GetServiceProfile(profileName);
@@ -76,15 +82,14 @@ public sealed class EntryDelegates : EntryDelegatesBase
 			Function: "RptDirectoryUpdated",
 			Data: configString
 		);
-		Callback.CallExtensionCallback(profileUpdated);
+		CallbackRegistry.Callback(profileUpdated);
+		// CallExtensionCallback(profileUpdated);
 
-		output.Append(rptDir);
-		return 1;
+		return method.Ok(rptDir);
 	}
-	internal static int GetCurrentRpt(IOutputBuilder output, string[] args, int argCount)
+	internal RVResult GetCurrentRpt(in RVMethod method, string[] args)
 	{
-		output.Append(ServiceConnectionUtil.GetCurrentRpt());
-		return 1;
+		return method.Ok(ServiceConnectionUtil.GetCurrentRpt());
 	}
 
 	/// <summary>
@@ -95,7 +100,7 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	/// <param name="argCount"></param>
 	/// <returns></returns>
 	/// <exception cref="Exception"></exception>
-	internal static int ConnectWebSocket(IOutputBuilder output, string[] args, int argCount)
+	internal RVResult ConnectWebSocket(in RVMethod method, string[] args)
 	{
 		var accessName = args[0];
 		var profileName = args[1];
@@ -103,11 +108,10 @@ public sealed class EntryDelegates : EntryDelegatesBase
 		ArgumentNullException.ThrowIfNull(accessName);
 		ArgumentNullException.ThrowIfNull(profileName);
 
-		if (TryAddTask(() => InitializeAsync(accessName, profileName)))
-		{
-			return 1;
-		}
-		return -1;
+		if (!TryAddTask(() => InitializeAsync(accessName, profileName)))
+			return method.Fail("Cannot Add a new request to EntryDelegates.Channel");
+
+		return method.Ok();
 	}
 	/// <summary>
 	/// Disrupt current WebSocket connection
@@ -116,13 +120,12 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	/// <param name="args"></param>
 	/// <param name="argCount"></param>
 	/// <returns></returns>
-	internal static int DisconnectWebSocket(IOutputBuilder output, string[] args, int argCount)
+	internal RVResult DisconnectWebSocket(in RVMethod method, string[] args)
 	{
-		if (TryAddTask(() => ShutdownAsync()))
-		{
-			return 1;
-		}
-		return -1;
+		if (!TryAddTask(() => ShutdownAsync()))
+			return method.Fail("Cannot Add a new request to EntryDelegates.Channel");
+
+		return method.Ok();
 	}
 	/// <summary>
 	/// Reconnect Websocket relay
@@ -131,15 +134,14 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	/// <param name="args"></param>
 	/// <param name="argCount"></param>
 	/// <returns></returns>
-	internal static int ReconnectWebSocket(IOutputBuilder output, string[] args, int argCount)
+	internal RVResult ReconnectWebSocket(in RVMethod method, string[] args)
 	{
 		var profilePayload = args[0];
 
-		if (TryAddTask(() => ServiceInteractions.ReconnectWebSocket(profilePayload)))
-		{
-			return 1;
-		}
-		return -1;
+		if (!TryAddTask(() => ServiceInteractions.ReconnectWebSocket(profilePayload)))
+			return method.Fail("Cannot Add a new request to EntryDelegates.Channel");
+
+		return method.Ok();
 	}
 
 	/// <summary>
@@ -149,17 +151,16 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	/// <param name="args"></param>
 	/// <param name="argCount"></param>
 	/// <returns></returns>
-	internal static int SendWebSocketMessage(IOutputBuilder output, string[] args, int argCount)
+	internal RVResult SendWebSocketMessage(in RVMethod method, string[] args)
 	{
 		var message = args[0];
 
-		if (TryAddTask(async () => await ServiceInteractions.SendWebSocketMessage(message)))
-		{
-			return 1;
-		}
-		return -1;
+		if (!TryAddTask(async () => await ServiceInteractions.SendWebSocketMessage(message)))
+			return method.Fail("Cannot Add a new request to EntryDelegates.Channel");
+
+		return method.Ok();
 	}
-	/*internal static int SendWebSocketRPT(IOutputBuilder output, string[] args, int argCount)
+	/*internal RVResult SendWebSocketRPT(in RVMethod method, string[] args)
 	{
 		var lastestRpt= Util.GetLatestFile(ServiceInteractions.RPTDirectory);
 		output.Append(lastestRpt); //- Return lastest Rpt directory
@@ -169,7 +170,7 @@ public sealed class EntryDelegates : EntryDelegatesBase
 
 		return 1;
 	}*/
-	internal static int SendWebSocketBinaries(IOutputBuilder output, string[] args, int argCount)
+	internal RVResult SendWebSocketBinaries(in RVMethod method, string[] args)
 	{
 		if (string.IsNullOrEmpty(args[0]))
 		{
@@ -179,22 +180,21 @@ public sealed class EntryDelegates : EntryDelegatesBase
 		var binaryDict = JsonSerializer.Deserialize(args[0], ExtensionSerializable.Default.DictionaryStringString)
 			?? throw new NullReferenceException("Binary dictionary is null");
 
-		if (TryAddTask(() => ServiceInteractions.SendWebSocketBinaries(binaryDict)))
-		{
-			return 1;
-		}
-		return -1;
+		if (!TryAddTask(() => ServiceInteractions.SendWebSocketBinaries(binaryDict)))
+			return method.Fail("Cannot Add a new request to EntryDelegates.Channel");
+
+		return method.Ok();
 	}
-	internal static int SendWebSocketRptLines(IOutputBuilder output, string[] args, int argCount)
+	internal RVResult SendWebSocketRptLines(in RVMethod method, string[] args)
 	{
-		if (!int.TryParse(args[0], out var linesCount))
+		if (!method.TryParseArg<int>(0, out var linesCount))
 			throw new Exception("INCORRECT NUMBER OF ARGUMENTS");
 
 		ServiceInteractions.SendWebSocketRptLines(RptFileDirectory, linesCount);
 
-		return 1;
+		return method.Ok();
 	}
-	internal static int SendWebSocketBinariesFromAssemblyDirectory(IOutputBuilder output, string[] args, int argCount)
+	internal RVResult SendWebSocketBinariesFromAssemblyDirectory(in RVMethod method, string[] args)
 	{
 		var binaryDict = JsonSerializer.Deserialize(args[0], ExtensionSerializable.Default.DictionaryStringString)
 			?? throw new Exception("INVALID ARGUMENT. (Dictionary for binaries is null)");
@@ -202,10 +202,9 @@ public sealed class EntryDelegates : EntryDelegatesBase
 		foreach (var (key, value) in binaryDict)
 			binaryDict[key] = Path.Combine(Util.AssemblyPath, value);
 
-		if (TryAddTask(() => ServiceInteractions.SendWebSocketBinaries(binaryDict)))
-		{
-			return 1;
-		}
-		return -1;
+		if (!TryAddTask(() => ServiceInteractions.SendWebSocketBinaries(binaryDict)))
+			return method.Fail("Cannot Add a new request to EntryDelegates.Channel");
+
+		return method.Ok();
 	}
 }

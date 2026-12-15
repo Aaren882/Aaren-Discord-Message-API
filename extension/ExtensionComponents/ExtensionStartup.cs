@@ -23,13 +23,13 @@ public static class ExtensionStartup
 	public static bool ExtensionWebhookInit { get; set; }
 	public static WebhooksStorage? ALLWebhooks { get; set; }
 
-	public static CallContext ContextInfo { get; set; }
+	/* public static CallContext ContextInfo { get; set; }
 	public static ExtensionCallback Callback = (name, function, data) => 0;
 
 	public static IServiceProvider? ServiceProvider { get; private set; }
 	public static ILocalServices? LocalServices { get; private set; }
 
-	public static void InitConfiguration(this IServiceProvider serviceProvider)
+	public static void ExtensionInitConfiguration(this IServiceProvider serviceProvider)
 	{
 		ServiceProvider = serviceProvider;
 
@@ -50,5 +50,5 @@ public static class ExtensionStartup
 	{
 		Tracer = tracer;
 		Logger = logger;
-	}
+	} */
 }

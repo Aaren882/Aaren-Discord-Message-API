@@ -7,29 +7,119 @@ using ExtensionComponents.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using ServiceConnection;
 using ServiceConnection.WebService;
+using ArmaExtension.NET;
+using ArmaExtension.NET.Service;
+using ArmaExtension.NET.RV;
+using ArmaExtension.NET.Interop;
+using RVFeatureFlags = ArmaExtension.NET.RV.RVFeatureFlags;
 using static ExtensionComponents.ExtensionStartup;
+using DiscordMessageAPIService.Service;
+using Microsoft.Extensions.Logging;
 
 namespace DiscordMessageAPIService;
 
-public sealed class DllEntry
+public class DllEntry : IRVRuntimeStarter
 {
-	/* UnmanagedCallersOnly(
-			EntryPoint = nameof(RVExtensionFeatureFlags),
-			CallConvs = new[] { typeof(CallConv) })]
-		public static ulong RVExtensionFeatureFlags()
+	private static string InformationalVersion = string.Empty;
+	public string Version {
+		get
 		{
-			return (ulong)(
-				// RVFeatureFlags.ContextNoDefaultCall | //- Turn-off Call Context automatically
-				RVFeatureFlags.ArgumentNoEscapeString
-			);
-		} */
+			if (!string.IsNullOrEmpty(InformationalVersion))
+				return InformationalVersion;
 
-	/// <summary>
-	/// Receives context information .
-	/// </summary>from Arma 3 about the execution environment
-	/// <param name="argsPtr">Pointer to the array of strings containing context data.</param>
-	/// <param name="argCount">The number of arguments passed in the context.</param>
-	[UnmanagedCallersOnly(
+			var assembly = typeof(DllEntry).GetTypeInfo().Assembly;
+			return assembly
+				.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
+				.InformationalVersion;
+		}
+	}
+
+	public void Configure(RVRuntimeBuilder builder)
+	{
+		builder.Services
+			.AddSingleton<EntryDelegatesBase, EntryDelegates>()
+			.AddSingleton<ServiceInteractions>()
+			.AddSingleton<ILocalServices, LocalServices>()
+			.AddSingleton<ServiceRequestHandler>()
+			.AddSingleton<WebsocketClient>()
+			.AddSingleton<RVCallContextRegistry>()
+			.AddSingleton<RVCallbackRegistry>();
+
+		//- Assembly Info
+		var assembly = typeof(DllEntry).GetTypeInfo().Assembly;
+
+		//- Add Loggers
+		var assemblyName = assembly.GetName().Name!;
+		builder.Services
+			.SetupFileLogger(assemblyName);
+
+		builder
+			.UseLogger(builder =>
+			{
+				builder.ClearProviders();
+				builder.UseDefaultFileLogger();
+			})
+			.SetFeatureFlags(
+				RVFeatureFlags.ArgumentNoEscapeString |
+				RVFeatureFlags.ContextNoDefaultCall |
+				RVFeatureFlags.ContextArgumentsVoidPtr
+			);
+	}
+
+	[ArmaExport(RVExport.RVExtensionContext)]
+	public static RVResult RVExtensionContext(in RVMethod method)
+	{
+		if (!method.HasCallContext)
+			return method.Fail("CallContext pointer is 0.");
+
+		var callContextRegistry = RVRuntime<DllEntry>
+				.ServiceProvider
+				.GetRequiredService<RVCallContextRegistry>();
+
+		// ContextInfo = context;
+		return callContextRegistry.SetContext(in method);
+	}
+
+	[ArmaExport(RVExport.RVExtensionRegisterCallback)]
+	public static RVResult RVExtensionRegisterCallback(in RVMethod method)
+	{
+		if (!method.HasCallbackPtr)
+			return method.Fail("CallBack pointer is 0.");
+
+		var callbackRegistry = RVRuntime<DllEntry>
+				.ServiceProvider
+				.GetRequiredService<RVCallbackRegistry>();
+
+		return callbackRegistry.SetCallBack(in method);
+	}
+
+	[ArmaExport(RVExport.RVExtensionVersion)]
+	public static RVResult RVExtensionVersion(in RVMethod method)
+	{
+		InformationalVersion = RVRuntime<DllEntry>.Version[..(method.OutputSize - 1)];
+		RVRuntime<DllEntry>
+				.ServiceProvider
+				.InitConfiguration();
+
+		return method.Ok(InformationalVersion);
+	}
+	[ArmaExport(RVExport.RVExtensionArgs)]
+	public static RVResult RVExtensionArgs(in RVMethod method)
+	{
+		var localServices = RVRuntime<DllEntry>
+				.ServiceProvider
+				.GetRequiredService<ILocalServices>();
+
+		return localServices.ExecuteArgsAction(in method);
+	}
+	/* public static int RVExtensionArgs(nint outputPrt, int outputSize, nint functionPtr, nint argsPrt, int argCount)
+	{
+		return
+			ExtensionStartup.LocalServices?.ExecuteArgsAction(outputPrt, outputSize, functionPtr, argsPrt, argCount)
+			?? -1;
+	} */
+
+	/* [UnmanagedCallersOnly(
 			EntryPoint = nameof(RVExtensionContext),
 			CallConvs = new[] { typeof(CallConv) })]
 	public static void RVExtensionContext(nint argsPtr, int argCount)
@@ -139,5 +229,5 @@ public sealed class DllEntry
 		return
 			ExtensionStartup.LocalServices?.ExecuteArgsAction(outputPrt, outputSize, functionPtr, argsPrt, argCount)
 			?? -1;
-	}
+	} */
 }

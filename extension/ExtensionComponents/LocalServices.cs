@@ -1,4 +1,6 @@
 using System.Text;
+using ArmaExtension.NET.Helpers;
+using ArmaExtension.NET.RV;
 using ExtensionComponents.Entity;
 using Microsoft.Extensions.Logging;
 
@@ -31,83 +33,22 @@ public class LocalServices(ILogger<LocalServices> Logger, EntryDelegatesBase ent
 			Logger.LogError(ex, "Error occurred while writing data to output buffer.");
 		}
 	}
-
-	public unsafe CallContext? GetCallContext(nint argsPtr, int argCount)
+	public unsafe RVResult ExecuteArgsAction(in RVMethod method)
 	{
-		if (argsPtr == nint.Zero) return null;
-		if (argCount < 5)
-			throw new IndexOutOfRangeException($"Expected more than 5 arguments, but got {argCount}.");
+		/* var functionSpan = method.GetFunctionBuffer();
+		var argsStringArray = method.GetArgStringArray();
 
-		var sourcePtr = (byte**)argsPtr;
-		ReadOnlySpan<nint> sourceSpan = new(sourcePtr, argCount);
-
-		var steamId = GetUtf8Span(sourceSpan[0]);
-		var fileSource = GetUtf8Span(sourceSpan[1]);
-		var missionName = GetUtf8Span(sourceSpan[2]);
-		var serverName = GetUtf8Span(sourceSpan[3]);
-		var remoteExecutedOwner = GetUtf8Span(sourceSpan[4]);
-
-		return new CallContext(
-			UInt64.Parse(steamId),
-			Encoding.UTF8.GetString(fileSource),
-			Encoding.UTF8.GetString(missionName),
-			Encoding.UTF8.GetString(serverName),
-			short.Parse(remoteExecutedOwner)
-		);
-	}
-
-	public int ExecuteArgsAction(nint outputPrt, int outputSize, nint functionPtr, nint argsPrt, int argCount)
-	{
-		OutputBuilder output = new(outputPrt, outputSize);
-		ArgsBuilder args = new(argsPrt, argCount);
-		ArgsAction argsAction = new(output, args, functionPtr);
-
-		return ExecuteArgsAction(argsAction);
-	}
-	public unsafe int ExecuteArgsAction(IArgsAction argsAction)
-	{
-		Logger.LogDebug("ExecuteArgsAction(IArgsAction argsAction)");
-		var (output, args, functionPtr) = argsAction.GetParams();
-		Logger.LogDebug("{argsAction}", argsAction);
-
-		try
+		if (!entryDelegates.ActionsDict.TryGetValue(functionSpan, out var actionPtr))
 		{
-			var functionSpan = GetUtf8Span(functionPtr);
-			var functionString = Encoding.UTF8.GetString(functionSpan);
-
-			Logger.LogDebug("Calling Function : {FunctionName}", functionString);
-
-			if (!entryDelegates.ActionsDict.TryGetValue(functionSpan, out var actionPtr))
-				throw new NullReferenceException($"Function \"{functionString}\" is not exist.");
-
-			Logger.LogDebug("Function Found! Passing arguments ({output}, {args}, {ArgsCount})", output, args, args.Length);
-
-			var action = (delegate* managed<IOutputBuilder, string[], int, int>)actionPtr;
-			return action(output, args, args.Length);
+			var functionString = method.GetFunctionString();
+			throw new NullReferenceException($"Function \"{functionString}\" is not exist.");
 		}
-		catch (Exception e)
-		{
-			output.Append($"Error!! \"{e.Message}\"");
-			Logger.LogError(e, "Error during {MethodName} execution.", nameof(ExecuteArgsAction));
 
-			return -11;
-		}
-	}
-	public unsafe ReadOnlySpan<byte> GetUtf8Span(nint pointer)
-	{
-		if (pointer == nint.Zero) return [];
+		Logger.LogDebug("Function Found! Passing arguments ({args}, {ArgsCount})", argsStringArray, argsStringArray.Length);
 
-		var bytePtr = (byte*)pointer;
-		var current = bytePtr;
-
-		// 1. Find the length by scanning for the null terminator (0)
-		while (*current != 0)
-		{
-			current++;
-		}
-		int length = (int)(current - bytePtr);
-
-		// 2. Create the byte span directly from the memory address
-		return new(bytePtr, length);
+		var action = (delegate* managed<in RVMethod, string[], RVResult>)actionPtr;
+		return action(in method, argsStringArray); */
+		Logger.LogDebug("Check EntryDelegates: {args}", entryDelegates);
+		return entryDelegates.Execute(in method);
 	}
 }

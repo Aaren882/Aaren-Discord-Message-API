@@ -18,7 +18,7 @@ public static class LoggerBase
 			$"{LogName}_{DateTime.Now:yyyy-MM-dd.HH-mm-ss}.log"
 		);
 
-		SystemLogger = LoggerFactory.Create(builder => builder.UseDefaultFileLogger()).CreateLogger("SYSTEM");
+		// SystemLogger = LoggerFactory.Create(builder => builder.UseDefaultFileLogger()).CreateLogger("SYSTEM");
 
 		services.AddLogging(Builder =>
 		{
@@ -32,7 +32,7 @@ public static class LoggerBase
 #if DEBUG
 		Builder.SetMinimumLevel(LogLevel.Trace);
 #else
-		Builder.SetMinimumLevel(LogLevel.Information);
+		Builder.SetMinimumLevel(LogLevel.Debug);
 #endif
 		Builder.AddZLoggerFile(
 			LogFileName ?? throw new InvalidOperationException($"\"{nameof(SetupFileLogger)}()\" didn't setup correctly."),
