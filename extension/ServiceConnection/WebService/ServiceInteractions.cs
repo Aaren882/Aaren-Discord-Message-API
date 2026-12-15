@@ -4,9 +4,9 @@ using System.Net.WebSockets;
 using System.Text.Json;
 using Components.Entity;
 using DiscordMessageAPI.ServiceConnection.WebService;
+using DiscordMessageAPIService.Service;
 using ExtensionComponents.Tools;
 using Microsoft.Extensions.Logging;
-using static ExtensionComponents.ExtensionStartup;
 
 namespace ServiceConnection.WebService;
 
@@ -16,6 +16,7 @@ public sealed class ServiceInteractions
 	private const string Secret = "secret.json";
 	private readonly ILogger<ServiceInteractions> Logger;
 	public readonly WebsocketClient WsClient;
+	private readonly RVCallbackRegistry CallbackRegistry;
 	private Arma3ServiceSecret? _ServiceSecret { get; set; }
 	private Arma3ServiceSecret ServiceSecret
 	{
@@ -29,7 +30,7 @@ public sealed class ServiceInteractions
 
 	internal string AccessName { get; private set; } = "";
 
-	public event Action<ProfileConfiguration, IdentityRolesReturnPayload> ServiceAccessResult = (configuration, authTokenPayload) =>
+	public event Action<RVCallbackRegistry, ProfileConfiguration, IdentityRolesReturnPayload> ServiceAccessResult = (callbackRegistry, configuration, authTokenPayload) =>
 	{
 		var returnPayloadString = JsonSerializer.Serialize(
 			authTokenPayload,
@@ -45,7 +46,7 @@ public sealed class ServiceInteractions
 			}
 			"""
 		);
-		Callback.CallExtensionCallback(serviceAccessResult);
+		callbackRegistry.Callback(serviceAccessResult);
 
 		var configString = JsonSerializer.Serialize(
 			configuration,
@@ -56,7 +57,7 @@ public sealed class ServiceInteractions
 			Function: "ProfileUpdated",
 			Data: configString
 		);
-		Callback.CallExtensionCallback(profileUpdated);
+		callbackRegistry.Callback(profileUpdated);
 	};
 
 	private string? _RPTFileDirectory { get; set; }
@@ -71,9 +72,10 @@ public sealed class ServiceInteractions
 			?? throw new DirectoryNotFoundException("The \"RPTDirectory\" path was not initialized or found correctly.");
 	}
 
-	public ServiceInteractions(ILogger<ServiceInteractions> logger, WebsocketClient websocket)
+	public ServiceInteractions(ILogger<ServiceInteractions> logger, WebsocketClient websocket, RVCallbackRegistry callbackRegistry)
 	{
 		Logger = logger;
+		CallbackRegistry = callbackRegistry;
 
 		//- Try to parse secret
 		try
@@ -96,7 +98,7 @@ public sealed class ServiceInteractions
 				Function: "ConnectionChanged",
 				Data: "[true]"
 			);
-			Callback.CallExtensionCallback(callBack);
+			CallbackRegistry.Callback(callBack);
 		};
 		WsClient.Disconnected += () =>
 		{
@@ -104,12 +106,12 @@ public sealed class ServiceInteractions
 				Function: "ConnectionChanged",
 				Data: "[false]"
 			);
-			Callback.CallExtensionCallback(callBack);
+			CallbackRegistry.Callback(callBack);
 		};
 		WsClient.MessageReceived += (message) =>
 		{
 			// Tracer("MessageReceived (message)", message.ToString());
-			Callback.CallExtensionCallback(message);
+			CallbackRegistry.Callback(message);
 		};
 	}
 
@@ -321,7 +323,7 @@ public sealed class ServiceInteractions
 			Logger.LogTrace("profileConfig (result) : {profileConfig}", profileConfig);
 
 			//- Established Socket Connection
-			ServiceAccessResult.Invoke(profileConfig, authTokenPayload);
+			ServiceAccessResult.Invoke(CallbackRegistry, profileConfig, authTokenPayload);
 
 			return (profileConfig, authTokenPayload);
 		}

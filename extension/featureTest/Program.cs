@@ -40,7 +40,9 @@ namespace DiscordMessageAPI
 		static async Task Main(string[] args)
 		{
 			var serviceProvider = RVRuntime<Program>.ServiceProvider;
-			var localServices = serviceProvider.GetRequiredService<ILocalServices>();
+			serviceProvider.InitConfiguration();
+
+			// var localServices = serviceProvider.GetRequiredService<ILocalServices>();
 			var serviceInteractions = serviceProvider.GetRequiredService<ServiceInteractions>();
 
 			//- THESE HAVEN'T UPDATED YET -//
@@ -50,7 +52,7 @@ namespace DiscordMessageAPI
 
 			Arma3PayloadFlatJsonString payload = new(new Dictionary<string, string>
 			{
-				{ "{MISSION_NAME}", "Mission Name" }
+				{ "{MISSION_NAME}", "AAAAAA" }
 			});
 			var message = payload.ToJsonBytes();
 			await serviceInteractions.SendWebSocketMessage(message);

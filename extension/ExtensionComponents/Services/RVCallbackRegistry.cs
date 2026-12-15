@@ -7,12 +7,7 @@ namespace DiscordMessageAPIService.Service;
 
 public class RVCallbackRegistry : IRVCallbackRegistry
 {
-	private RVExtensionCallback? _CallbackRegister;
-	private RVExtensionCallback CallbackRegister
-	{
-		get => _CallbackRegister ?? throw new InvalidOperationException($"{nameof(RVExtensionCallback)} has not been set.");
-		set => _CallbackRegister = value;
-	}
+	private RVExtensionCallback? CallbackRegister;
 
 	public RVResult SetCallBack(in RVMethod method)
 	{
@@ -20,7 +15,10 @@ public class RVCallbackRegistry : IRVCallbackRegistry
 		return method.Ok();
 	}
 	public int Callback(string name, string function, string data)
-		=> CallbackRegister(name, function, data);
+	{
+		if (CallbackRegister is null) return -1;
+		return CallbackRegister(name, function, data);
+	}
 	public int Callback(Arma3Payload payloadCallBack)
 	{
 		var data = payloadCallBack.ToJsonString();
