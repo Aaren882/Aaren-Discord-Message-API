@@ -1,5 +1,8 @@
 using System.Text;
+using ArmaExtension.NET;
+using ArmaExtension.NET.RV;
 using Components.Entity;
+using DiscordMessageAPIService.Service;
 using ExtensionComponents;
 using ExtensionComponents.Entity;
 using ExtensionComponents.Tools;
@@ -11,34 +14,36 @@ using JsonSerializer = System.Text.Json.JsonSerializer;
 
 namespace DiscordMessageAPI
 {
-	class Program
+	class Program : IRVRuntimeStarter
 	{
+		public string Version => "Console";
+
+		public void Configure(RVRuntimeBuilder builder)
+		{
+			builder.Services
+				.AddSingleton<ServiceInteractions>()
+				.AddSingleton<ServiceRequestHandler>()
+				.AddSingleton<ILocalServices, LocalServices>()
+				.AddSingleton<EntryDelegatesBase, EntryDelegates>()
+				.AddSingleton<WebsocketClient>()
+				.AddSingleton<RVCallContextRegistry>()
+				.AddSingleton<RVCallbackRegistry>()
+				.AddLogging(builder =>
+				{
+					builder
+						.AddConsole()
+						// .UseDefaultFileLogger()
+						.SetMinimumLevel(LogLevel.Debug);
+				});
+		}
+
 		static async Task Main(string[] args)
 		{
-			var services = new ServiceCollection();
-			services.AddSingleton<ServiceInteractions>();
-			services.AddSingleton<ServiceRequestHandler>();
-			services.AddSingleton<ILocalServices, LocalServices>();
-			services.AddSingleton<EntryDelegatesBase, EntryDelegates>();
-			services.AddSingleton<WebsocketClient>();
-
-			services.AddLogging(builder =>
-			{
-				builder
-					.AddConsole()
-					// .UseDefaultFileLogger()
-					.SetMinimumLevel(LogLevel.Trace);
-			});
-
-			await using var serviceProvider = services.BuildServiceProvider();
-
-			serviceProvider.InitConfiguration(
-				LoggerBase.Trace,
-				LoggerBase.Log
-			);
-
+			var serviceProvider = RVRuntime<Program>.ServiceProvider;
+			var localServices = serviceProvider.GetRequiredService<ILocalServices>();
 			var serviceInteractions = serviceProvider.GetRequiredService<ServiceInteractions>();
 
+			//- THESE HAVEN'T UPDATED YET -//
 			await ServiceStartup.InitializeAsync(
 				"FeatureTest", "default"
 			);
