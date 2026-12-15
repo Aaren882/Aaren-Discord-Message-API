@@ -16,6 +16,6 @@ public readonly record struct OutputBuilder(nint DestinationPtr, int OutputSize)
 {
 	public void Append(string data)
 	{
-		ExtensionStartup.LocalServices?.Output(DestinationPtr, OutputSize, data);
+		// ExtensionStartup.LocalServices?.Output(DestinationPtr, OutputSize, data);
 	}
 }

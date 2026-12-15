@@ -10,7 +10,7 @@ public static class LoggerBase
 	private static readonly string ExtFilePath = Util.AssemblyPath!;
 	private static readonly string LogFilePath = Path.Combine(ExtFilePath, "logs");
 	private static string? LogFileName;
-	private static ILogger? SystemLogger;
+	// private static ILogger? SystemLogger;
 	public static void SetupFileLogger(this ServiceCollection services, string LogName = "")
 	{
 		LogFileName = Path.Combine(
@@ -50,7 +50,7 @@ public static class LoggerBase
 		return Builder;
 	}
 
-	public static void Trace(string Name, string content)
+/* 	public static void Trace(string Name, string content)
 	{
 #if DEBUG
 		SystemLogger?.LogTrace("({Name}) => {content}", Name, content);
@@ -63,14 +63,14 @@ public static class LoggerBase
 			SystemLogger?.LogInformation("{Log}", s);
 		else
 			SystemLogger?.LogError(e, "{Log}", s);
-	}
+	} */
 
 	public static void CleanLogs()
 	{
 		var files = Directory.GetFiles(LogFilePath);
 
 		//- Check how many logs
-		Trace(nameof(CleanLogs), "Checking how many logs...");
+		// Trace(nameof(CleanLogs), "Checking how many logs...");
 		if (files.Length < LogLimitCount) return;
 
 		Dictionary<string, DateTime> dict = [];
@@ -87,6 +87,6 @@ public static class LoggerBase
 			File.Delete(logFile);
 		}
 
-		Trace(nameof(CleanLogs), "Old logs are cleaned out.");
+		// Trace(nameof(CleanLogs), "Old logs are cleaned out.");
 	}
 }

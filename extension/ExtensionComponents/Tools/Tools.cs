@@ -73,7 +73,6 @@ public static class Util
 	}
 	public static void RefreshKey()
 	{
-		Logger(null, "Refreshing Key.");
 		Webkey = GenerateRandomWebKey();
 	}
 	private static byte[] GenerateRandomWebKey()
@@ -88,16 +87,15 @@ public static class Util
 		{
 			time = InitTime;
 		}
-		Tracer(nameof(GenerateRandomWebKey), time);
 
 		var hash = SHA256.HashData(Encoding.UTF8.GetBytes(time))[..32];
 
 		return hash;
 	}
 
-	public static int CallExtensionCallback(this ExtensionCallback extensionCallback, Arma3Payload payload)
+	/* public static int CallExtensionCallback(this ExtensionCallback extensionCallback, Arma3Payload payload)
 	{
 		var data = payload.ToJsonString();
 		return extensionCallback("DISCORD_API", ((int)payload.Type).ToString(), data);
-	}
+	} */
 }

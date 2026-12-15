@@ -6,9 +6,9 @@ namespace ExtensionComponents;
 
 public static class ExtensionStartup
 {
-	public static Action<string, string> Tracer { get; private set; } = LoggerBase.Trace;
+	// public static Action<string, string> Tracer { get; private set; } = LoggerBase.Trace;
 
-	public static Action<Exception?, string> Logger { get; private set; } = LoggerBase.Log;
+	// public static Action<Exception?, string> Logger { get; private set; } = LoggerBase.Log;
 
 	private static string? _InitTime;
 	public static string? InitTime
