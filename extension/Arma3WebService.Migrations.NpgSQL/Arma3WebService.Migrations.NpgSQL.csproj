@@ -18,9 +18,9 @@
       <ProjectReference Include="..\Arma3WebService.DBContext\Arma3WebService.DBContext.csproj" />
     </ItemGroup>
 
-    <ItemGroup>
-      <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.4" />
-    </ItemGroup>
+    <!-- <ItemGroup>
+      <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    </ItemGroup> -->
 
     <ItemGroup>
       <Reference Include="Microsoft.AspNetCore.Hosting.Abstractions">
