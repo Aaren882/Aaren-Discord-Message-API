@@ -1,5 +1,6 @@
 using ExtensionComponents.Entity;
 using Microsoft.Extensions.DependencyInjection;
+using ServiceConnection.Background;
 using ServiceConnection.WebService;
 
 namespace ServiceConnection;
@@ -13,6 +14,9 @@ public static class Configure
 			.AddSingleton<ServiceInteractions>()
 			.AddSingleton<ServiceRequestHandler>()
 			.AddSingleton<WebsocketClient>()
-			.AddSingleton<ServiceStartup>();
+			.AddSingleton<ServiceStartup>()
+			.AddHostedService<ServiceRequestHandler>(sp =>
+				sp.GetRequiredService<ServiceRequestHandler>()
+			);
 	}
 }

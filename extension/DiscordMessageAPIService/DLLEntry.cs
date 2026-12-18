@@ -1,20 +1,17 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using ExtensionComponents;
 using ExtensionComponents.Entity;
 using ExtensionComponents.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using ServiceConnection;
-using ServiceConnection.WebService;
 using ArmaExtension.NET;
-using ArmaExtension.NET.Service;
 using ArmaExtension.NET.RV;
 using ArmaExtension.NET.Interop;
 using RVFeatureFlags = ArmaExtension.NET.RV.RVFeatureFlags;
-using static ExtensionComponents.ExtensionStartup;
 using DiscordMessageAPIService.Service;
 using Microsoft.Extensions.Logging;
+using ExtensionComponents.Services;
+using ExtensionComponents.Background;
 
 namespace DiscordMessageAPIService;
 
@@ -40,8 +37,12 @@ public class DllEntry : IRVRuntimeStarter
 				.AddSingleton<ILocalServices, LocalServices>()
 				.AddSingleton<RVCallContextRegistry>()
 				.AddSingleton<RVCallbackRegistry>()
-				.AddConnectionServices();
-
+				.AddSingleton<HostedServiceHandler>()
+				.AddSingleton<DelegatesTaskResolver>()
+				.AddConnectionServices()
+				.AddHostedService<DelegatesTaskResolver>(sp =>
+					sp.GetRequiredService<DelegatesTaskResolver>()
+				);
 		//- Assembly Info
 		var assembly = typeof(DllEntry).GetTypeInfo().Assembly;
 
@@ -94,6 +95,12 @@ public class DllEntry : IRVRuntimeStarter
 	public static RVResult RVExtensionVersion(in RVMethod method)
 	{
 		InformationalVersion = RVRuntime<DllEntry>.Version[..(method.OutputSize - 1)];
+
+		//- Start Background Services
+		RVRuntime<DllEntry>
+			.ServiceProvider
+			.GetRequiredService<HostedServiceHandler>()
+			.Start();
 
 		return method.Ok(InformationalVersion);
 	}

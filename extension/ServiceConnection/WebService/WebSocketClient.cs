@@ -5,6 +5,7 @@ using System.Text.Json;
 using Component.Websocket;
 using Components.Entity;
 using Microsoft.Extensions.Logging;
+using ServiceConnection.Background;
 
 namespace ServiceConnection.WebService;
 

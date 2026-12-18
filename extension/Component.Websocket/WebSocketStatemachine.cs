@@ -12,7 +12,14 @@ public class WebSocketStateMachine : IDisposable
 	private readonly ILogger Logger;
 	private readonly IWebsocketWorker _websocketWorker;
 	internal readonly CancellationTokenSource InternalCts;
-	private readonly Channel<OutboundMessage> _outBoundChannel = Channel.CreateUnbounded<OutboundMessage>();
+	private readonly Channel<OutboundMessage> _outBoundChannel = Channel.CreateBounded<OutboundMessage>(
+		new BoundedChannelOptions(200)
+		{
+			SingleReader = true,
+			SingleWriter = true,
+			FullMode = BoundedChannelFullMode.Wait
+		}
+	);
 
 	private Memory<byte>? BufferMemoryInternal { get; set; }
 	private Memory<byte> BufferMemory
@@ -65,12 +72,12 @@ public class WebSocketStateMachine : IDisposable
 
 		return _mainLoop;
 	}
-	public async ValueTask CloseAcknowledgedAsync()
+	public async Task CloseAcknowledgedAsync()
 	{
 		if (_webSocket is null) throw new Exception("WebSocket not initialized");
 		await _webSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Acknowledged", InternalCts.Token);
 	}
-	public async ValueTask CloseIntentionalAsync()
+	public async Task CloseIntentionalAsync()
 	{
 		if (_webSocket is null) throw new Exception("WebSocket not initialized");
 		await _webSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Intentional", InternalCts.Token);

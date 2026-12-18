@@ -2,26 +2,27 @@ using System.Net.WebSockets;
 using System.Threading.Channels;
 using Components.Entity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using ServiceConnection.WebService;
 
-namespace ServiceConnection.WebService;
+namespace ServiceConnection.Background;
 
-public sealed class ServiceRequestHandler
+public class ServiceRequestHandler(
+	ILogger<ServiceRequestHandler> logger,
+	IServiceProvider serviceProvider
+) : BackgroundService
 {
-	private static readonly Channel<Arma3PayloadServiceRequest> channel = Channel.CreateUnbounded<Arma3PayloadServiceRequest>();
-	private readonly ILogger Logger;
-	private readonly IServiceProvider ServiceProvider;
-	private ServiceInteractions ServiceInteractions => ServiceProvider.GetRequiredService<ServiceInteractions>();
+	private readonly Channel<Arma3PayloadServiceRequest> channel = Channel.CreateBounded<Arma3PayloadServiceRequest>(
+		new BoundedChannelOptions(100)
+		{
+			SingleReader = true,
+			SingleWriter = true,
+			FullMode = BoundedChannelFullMode.Wait
+		}
+	);
+	private ServiceInteractions ServiceInteractions => serviceProvider.GetRequiredService<ServiceInteractions>();
 
-	public ServiceRequestHandler(
-		ILogger<ServiceRequestHandler> logger,
-		IServiceProvider serviceProvider
-	)
-	{
-		Logger = logger;
-		ServiceProvider = serviceProvider;
-		Task.Run(() => BackgroundAsync());
-	}
 	internal bool TryAddRequest(Arma3PayloadServiceRequest request)
 	{
 		ArgumentNullException.ThrowIfNull(ServiceInteractions);
@@ -30,7 +31,6 @@ public sealed class ServiceRequestHandler
 
 	private async ValueTask GetRespond(Arma3PayloadServiceRequest request)
 	{
-		// var serviceInteractions = ServiceProvider.GetRequiredService<ServiceInteractions>();
 		var RptDir = ServiceInteractions.RPTFile;
 		ArgumentNullException.ThrowIfNull(RptDir);
 
@@ -68,17 +68,18 @@ public sealed class ServiceRequestHandler
 		}
 
 		//- Put respond into websocket queue first
-		Logger.LogInformation("Processing request: {request}", request);
+		logger.LogInformation("Processing request: {request}", request);
 
 		//- Send MetaData
 		var payload = request.ToJsonBytes();
 		await ServiceInteractions.WsClient.SendAsync(payload, WebSocketMessageType.Text, true);
 		await task.Invoke();
 	}
-	private async Task BackgroundAsync()
+
+	protected override async Task ExecuteAsync(CancellationToken stoppingToken)
 	{
-		Logger.LogInformation("{Service} service started. HashCode : {HashCode}, Thread : {ThreadID}", nameof(ServiceRequestHandler), channel.GetHashCode(), Environment.CurrentManagedThreadId);
-		await foreach (var request in channel.Reader.ReadAllAsync())
+		logger.LogInformation("{Service} service started. HashCode : {HashCode}, Thread : {ThreadID}", nameof(ServiceRequestHandler), channel.GetHashCode(), Environment.CurrentManagedThreadId);
+		await foreach (var request in channel.Reader.ReadAllAsync(stoppingToken))
 		{
 			try
 			{
@@ -86,15 +87,15 @@ public sealed class ServiceRequestHandler
 			}
 			catch (ArgumentNullException ex)
 			{
-				Logger.LogWarning(ex, "Request processing failed due to null argument.");
+				logger.LogWarning(ex, "Request processing failed due to null argument.");
 			}
 			catch (ArgumentOutOfRangeException ex)
 			{
-				Logger.LogWarning(ex, "Invalid request.");
+				logger.LogWarning(ex, "Invalid request.");
 			}
 			catch (Exception ex)
 			{
-				Logger.LogError(ex, "An error occurred while processing the request.");
+				logger.LogError(ex, "An error occurred while processing the request.");
 			}
 		}
 	}

@@ -3,6 +3,7 @@ using System.Threading.Channels;
 using ArmaExtension.NET.RV;
 using Components.Entity;
 using DiscordMessageAPIService.Service;
+using ExtensionComponents.Background;
 using ExtensionComponents.Entity;
 using ExtensionComponents.Tools;
 using Microsoft.Extensions.Logging;
@@ -14,10 +15,10 @@ namespace ServiceConnection;
 
 public sealed class EntryDelegates : EntryDelegatesBase
 {
-	private readonly Channel<Func<Task>> channel = Channel.CreateBounded<Func<Task>>(100);
 	private readonly ServiceStartup ServiceStartup;
 	private readonly ServiceInteractions ServiceInteractions;
 	private readonly RVCallbackRegistry CallbackRegistry;
+	private readonly DelegatesTaskResolver DelegatesTaskResolver;
 	private string RptDir => ServiceInteractions.RPTFileDirectory;
 
 	public EntryDelegates(
@@ -25,26 +26,15 @@ public sealed class EntryDelegates : EntryDelegatesBase
 		IServiceProvider serviceProvider,
 		ServiceStartup serviceStartup,
 		ServiceInteractions serviceInteractions,
-		RVCallbackRegistry callbackRegistry
+		RVCallbackRegistry callbackRegistry,
+		DelegatesTaskResolver delegatesTaskResolver
 	) : base(logger, serviceProvider)
 	{
 		GetActionsMap<EntryDelegates>();
 		ServiceStartup = serviceStartup;
 		ServiceInteractions = serviceInteractions;
 		CallbackRegistry = callbackRegistry;
-		Task.Run(() => ChannelExecuteLoopAsync());
-	}
-
-	private async Task ChannelExecuteLoopAsync()
-	{
-		await foreach (var item in channel.Reader.ReadAllAsync())
-		{
-			await item();
-		}
-	}
-	private bool TryAddTask(Func<Task> action)
-	{
-		return channel.Writer.TryWrite(action);
+		DelegatesTaskResolver = delegatesTaskResolver;
 	}
 
 	internal RVResult GetDirectoryFileNames(in RVMethod method, string[] args)
@@ -116,7 +106,7 @@ public sealed class EntryDelegates : EntryDelegatesBase
 		ArgumentNullException.ThrowIfNull(accessName);
 		ArgumentNullException.ThrowIfNull(profileName);
 
-		if (!TryAddTask(() => ServiceStartup.InitializeAsync(accessName, profileName)))
+		if (!DelegatesTaskResolver.TryAddTask(ServiceStartup.InitializeAsync(accessName, profileName)))
 			return method.Fail("Cannot Add a new request to EntryDelegates.Channel");
 
 		return method.Ok();
@@ -130,7 +120,7 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	/// <returns></returns>
 	internal RVResult DisconnectWebSocket(in RVMethod method, string[] args)
 	{
-		if (!TryAddTask(() => ServiceStartup.ShutdownAsync()))
+		if (!DelegatesTaskResolver.TryAddTask(ServiceStartup.ShutdownAsync()))
 			return method.Fail("Cannot Add a new request to EntryDelegates.Channel");
 
 		return method.Ok();
@@ -146,7 +136,7 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	{
 		var profilePayload = args[0];
 
-		if (!TryAddTask(() => ServiceInteractions.ReconnectWebSocket(profilePayload)))
+		if (!DelegatesTaskResolver.TryAddTask(ServiceInteractions.ReconnectWebSocket(profilePayload)))
 			return method.Fail("Cannot Add a new request to EntryDelegates.Channel");
 
 		return method.Ok();
@@ -163,7 +153,7 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	{
 		var message = args[0];
 
-		if (!TryAddTask(async () => await ServiceInteractions.SendWebSocketMessage(message)))
+		if (!DelegatesTaskResolver.TryAddTask(ServiceInteractions.SendWebSocketMessage(message).AsTask()))
 			return method.Fail("Cannot Add a new request to EntryDelegates.Channel");
 
 		return method.Ok();
@@ -188,7 +178,7 @@ public sealed class EntryDelegates : EntryDelegatesBase
 		var binaryDict = JsonSerializer.Deserialize(args[0], ExtensionSerializable.Default.DictionaryStringString)
 			?? throw new NullReferenceException("Binary dictionary is null");
 
-		if (!TryAddTask(() => ServiceInteractions.SendWebSocketBinaries(binaryDict)))
+		if (!DelegatesTaskResolver.TryAddTask(ServiceInteractions.SendWebSocketBinaries(binaryDict)))
 			return method.Fail("Cannot Add a new request to EntryDelegates.Channel");
 
 		return method.Ok();
@@ -210,7 +200,7 @@ public sealed class EntryDelegates : EntryDelegatesBase
 		foreach (var (key, value) in binaryDict)
 			binaryDict[key] = Path.Combine(Util.AssemblyPath, value);
 
-		if (!TryAddTask(() => ServiceInteractions.SendWebSocketBinaries(binaryDict)))
+		if (!DelegatesTaskResolver.TryAddTask(ServiceInteractions.SendWebSocketBinaries(binaryDict)))
 			return method.Fail("Cannot Add a new request to EntryDelegates.Channel");
 
 		return method.Ok();
