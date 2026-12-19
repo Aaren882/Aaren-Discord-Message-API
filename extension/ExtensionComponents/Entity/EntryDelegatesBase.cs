@@ -30,16 +30,16 @@ public abstract class EntryDelegatesBase
 	public RVResult Execute(in RVMethod method)
 	{
 		var input = method.GetFunctionBuffer();
+		var functionString = method.GetFunctionString();
 
 		//- Trying find the action
 		if (!Actions.TryGetValue(input, out var action))
 		{
-			var functionString = method.GetFunctionString();
 			throw new NullReferenceException($"Function \"{functionString}\" is not exist.");
 		}
 
 		var argsStringArray = method.GetArgStringArray();
-		Logger.LogDebug("Function Found! Passing arguments ([{args}], {ArgsCount})", argsStringArray, argsStringArray.Length);
+		Logger.LogDebug("[{function}] Function Found! Passing arguments ([{args}], {ArgsCount})", functionString, argsStringArray, argsStringArray.Length);
 		return action(ServiceProvider, in method, argsStringArray);
 	}
 

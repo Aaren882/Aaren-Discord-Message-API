@@ -10,7 +10,6 @@ public class DelegatesTaskResolver(ILogger<DelegatesTaskResolver> logger) : Back
 		new BoundedChannelOptions(100)
 		{
 			SingleReader = true,
-			SingleWriter = true,
 			FullMode = BoundedChannelFullMode.Wait
 		}
 	);
@@ -25,7 +24,14 @@ public class DelegatesTaskResolver(ILogger<DelegatesTaskResolver> logger) : Back
 		logger.LogInformation("{Service} service started. HashCode : {HashCode}, Thread : {ThreadID}", nameof(DelegatesTaskResolver), channel.GetHashCode(), Environment.CurrentManagedThreadId);
 		await foreach (var item in channel.Reader.ReadAllAsync(stoppingToken))
 		{
-			await item;
+			try
+			{
+				await item;
+			}
+			catch (Exception ex)
+			{
+				logger.LogError(ex, "FATAL - Async Task Exception: ");
+			}
 		}
 	}
 }
