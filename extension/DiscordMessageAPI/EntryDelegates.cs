@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using ArmaExtension.NET.RV;
 using DiscordMessageAPI.Discord;
+using ExtensionComponents.Background;
 using ExtensionComponents.Entity;
 using ExtensionComponents.Tools;
 using Microsoft.Extensions.Logging;
@@ -10,9 +12,19 @@ namespace DiscordMessageAPI;
 
 public sealed class EntryDelegates : EntryDelegatesBase
 {
-	public EntryDelegates(ILogger<EntryDelegates> logger) : base(logger)
+	private readonly DelegatesTaskResolver DelegatesTaskResolver;
+	private readonly DiscordWorker DiscordWorker;
+
+	public EntryDelegates(
+		ILogger<EntryDelegates> logger,
+		IServiceProvider serviceProvider,
+		DiscordWorker discordWorker,
+		DelegatesTaskResolver delegatesTaskResolver
+	) : base(logger, serviceProvider)
 	{
-		ActionsDict = GetActionsMap<EntryDelegates>();
+		GetActionsMap<EntryDelegates>();
+		DelegatesTaskResolver = delegatesTaskResolver;
+		DiscordWorker = discordWorker;
 	}
 
 	/// <summary>
@@ -21,7 +33,7 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	/// <param name="output"></param>
 	/// <param name="args"></param>
 	/// <returns></returns>
-	internal static int Init_Player(IOutputBuilder output, string[] args, int argCount)
+	internal RVResult Init_Player(in RVMethod method, string[] args)
 	{
 		if (ExtensionWebhookInit)
 		{
@@ -30,14 +42,14 @@ public sealed class EntryDelegates : EntryDelegatesBase
 		InitTime = args[0]; //- From Server
 		Logger.LogDebug("InitTime => \"{InitTime}\"", InitTime);
 
-		return 1;
+		return method.Ok();
 	}
 
-	internal static int Init_Server(IOutputBuilder output, string[] args, int argCount)
+	internal RVResult Init_Server(in RVMethod method, string[] args)
 	{
-		var webhooksCount = Refresh_Webhooks(output, ["-1"], argCount); //- Get Webhooks
+		// var webhooksCount = Refresh_Webhooks(output, ["-1"], argCount); //- Get Webhooks
 
-		return webhooksCount;
+		return Refresh_Webhooks(in method, ["-1"]);
 	}
 	/// <summary>
 	/// Fetch discord webhooks from `Webhooks.json`
@@ -45,7 +57,7 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	/// <param name="output"></param>
 	/// <param name="args"></param>
 	/// <returns></returns>
-	internal static int Refresh_Webhooks(IOutputBuilder output, string[] args, int argCount)
+	internal RVResult Refresh_Webhooks(in RVMethod method, string[] args)
 	{
 		var webhookJson = Util.ParseJsonMemory("Webhooks.json");
 
@@ -54,7 +66,8 @@ public sealed class EntryDelegates : EntryDelegatesBase
 			WebhooksStorage_JsonContext.Default.WebhooksStorage
         ) ?? throw new InvalidDataException("Failed to deserialize webhooks from \"Webhooks.json.\"");
 
-		Tracer("Refresh_Webhooks", ALLWebhooks.ToString());
+		// Tracer("Refresh_Webhooks", ALLWebhooks.ToString());
+		Logger.LogDebug("[Refresh_Webhooks]: \"{webhooks}\"", ALLWebhooks);
 
 		var webhooksCount = ALLWebhooks.Webhooks.Length;
 		var webhookSel = Math.Min(int.Parse(args[0]), webhooksCount - 1);
@@ -66,11 +79,15 @@ public sealed class EntryDelegates : EntryDelegatesBase
 			throw new Exception("NO WEBHOOK EXIST.");
 		}
 
-		output.Append(webhookSel < 0 // output can be like ["ww", "ww"]
-			? $"[[\"{string.Join("\",\"", ALLWebhooks.Webhooks)}\"],\"{InitTime}\"]"
-			: $"[\"{ALLWebhooks.Webhooks[webhookSel]}\",\"{InitTime}\"]");
+		// output.Append(webhookSel < 0 // output can be like ["ww", "ww"]
+		// 	? $"[[\"{string.Join("\",\"", ALLWebhooks.Webhooks)}\"],\"{InitTime}\"]"
+		// 	: $"[\"{ALLWebhooks.Webhooks[webhookSel]}\",\"{InitTime}\"]");
 
-		return webhooksCount;
+		var result = webhookSel < 0 // output can be like ["ww", "ww"]
+			? $"[[\"{string.Join("\",\"", ALLWebhooks.Webhooks)}\"],\"{InitTime}\"]"
+			: $"[\"{ALLWebhooks.Webhooks[webhookSel]}\",\"{InitTime}\"]";
+
+		return method.Ok(result, code: webhooksCount);
 	}
 
 	/// <summary>
@@ -82,11 +99,11 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	/// parse.</param>
 	/// <param name="argCount">The number of arguments provided in the args array.</param>
 	/// <returns>Always returns 1 to indicate successful processing of the first argument.</returns>
-	internal static int ParseJson(IOutputBuilder output, string[] args, int argCount)
+	internal RVResult ParseJson(in RVMethod method, string[] args)
 	{
 		var json = Util.ParseJson(args[0]);
-		output.Append(json);
-		return 1;
+		// output.Append(json);
+		return method.Ok(json);
 	}
 
 	/// <summary>
@@ -97,10 +114,12 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	/// <param name="args">An array of command-line arguments to process.</param>
 	/// <param name="argCount">The number of arguments provided in the <paramref name="args"/> array.</param>
 	/// <returns>Always returns 1 to indicate successful handling of the command.</returns>
-	internal static int HandlerJson(IOutputBuilder output, string[] args, int argCount)
+	internal RVResult HandlerJson(in RVMethod method, string[] args)
 	{
-		_ = Worker.HandlerJson(args);
-		return 1;
+		if (!DelegatesTaskResolver.TryAddTask(DiscordWorker.HandlerJson(args)))
+			return method.Fail($"[{nameof(HandlerJson)}] Cannot Add a new request to EntryDelegates.Channel");
+
+		return method.Ok();
 	}
 	/// <summary>
 	/// Formats the first argument as a JSON string, converts it to a UTF-32 code point array, and appends the
@@ -110,10 +129,12 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	/// <param name="args">An array of arguments, where the first element is expected to be a JSON-formatted string to process.</param>
 	/// <param name="argCount">The number of arguments provided in the <paramref name="args"/> array.</param>
 	/// <returns>Always returns 1 to indicate successful processing.</returns>
-	internal static int HandlerJsonFormat(IOutputBuilder output, string[] args, int argCount)
+	internal RVResult HandlerJsonFormat(in RVMethod method, string[] args)
 	{
-		_ = Worker.HandlerJsonFormat(args);
-		return 1;
+		if (!DelegatesTaskResolver.TryAddTask(DiscordWorker.HandlerJsonFormat(args)))
+			return method.Fail($"[{nameof(HandlerJsonFormat)}] Cannot Add a new request to EntryDelegates.Channel");
+
+		return method.Ok();
 	}
 	/// <summary>
 	/// Processes and sends a message using the specified arguments and output builder.
@@ -127,9 +148,9 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	/// <param name="argCount">The number of arguments provided in the <paramref name="args"/> array. Must be exactly 8.</param>
 	/// <returns>An integer value of 1 if the message is processed and sent successfully.</returns>
 	/// <exception cref="Exception">Thrown if <paramref name="argCount"/> is not equal to 8.</exception>
-	internal static int SendMessage(IOutputBuilder output, string[] args, int argCount)
+	internal RVResult SendMessage(in RVMethod method, string[] args)
 	{
-		if (argCount != 8) // async without await because we don't expect a reply
+		if (method.Argc != 8) // async without await because we don't expect a reply
 			throw new Exception("INCORRECT NUMBER OF ARGUMENTS");
 
 		var codePointStrings = Regex.Replace(args[5], @"[\[\]]", "").Split(',');
@@ -137,7 +158,9 @@ public sealed class EntryDelegates : EntryDelegatesBase
 		if (codePointStrings.Length > 1)
 			args[5] = string.Concat(codePointStrings.Select(cp => char.ConvertFromUtf32(int.Parse(cp))));
 
-		_ = Worker.HandleRequest(args);
-		return 1;
+		if (!DelegatesTaskResolver.TryAddTask(DiscordWorker.HandleRequest(args)))
+			return method.Fail($"[{nameof(SendMessage)}] Cannot Add a new request to EntryDelegates.Channel");
+
+		return method.Ok();
 	}
 }

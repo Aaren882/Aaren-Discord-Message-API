@@ -1,24 +1,131 @@
 using System.Reflection;
-using System.Runtime.InteropServices;
+using ArmaExtension.NET;
+using ArmaExtension.NET.Interop;
+using ArmaExtension.NET.RV;
+using DiscordMessageAPI.Discord;
 using ExtensionComponents;
+using ExtensionComponents.Background;
 using ExtensionComponents.Entity;
+using ExtensionComponents.Services;
 using ExtensionComponents.Tools;
 using Microsoft.Extensions.DependencyInjection;
-using static ExtensionComponents.ExtensionStartup;
+using Microsoft.Extensions.Logging;
+using RVFeatureFlags = ArmaExtension.NET.RV.RVFeatureFlags;
 
 namespace DiscordMessageAPI;
 
-public sealed class DllEntry
+public class DllEntry : IRVRuntimeStarter
 {
-	[UnmanagedCallersOnly(
-			EntryPoint = nameof(RVExtensionFeatureFlags),
-			CallConvs = new[] { typeof(CallConv) })]
-	public static ulong RVExtensionFeatureFlags()
+	private static string InformationalVersion = string.Empty;
+	public string Version
 	{
-		return (ulong)(RVFeatureFlags.ContextNoDefaultCall | RVFeatureFlags.ArgumentNoEscapeString);
+		get
+		{
+			if (!string.IsNullOrEmpty(InformationalVersion))
+				return InformationalVersion;
+
+			var assembly = typeof(DllEntry).GetTypeInfo().Assembly;
+			return assembly
+				.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
+				.InformationalVersion;
+		}
 	}
 
-	/// <summary>
+	public void Configure(RVRuntimeBuilder builder)
+	{
+		builder.Services
+				.AddSingleton<ILocalServices, LocalServices>()
+				.AddSingleton<EntryDelegatesBase, EntryDelegates>()
+				.AddSingleton<DiscordWorker>()
+				.AddSingleton<HostedServiceHandler>()
+				.AddSingleton<DelegatesTaskResolver>()
+				.AddHostedService<DelegatesTaskResolver>(sp =>
+					sp.GetRequiredService<DelegatesTaskResolver>()
+				);
+		//- Assembly Info
+		var assembly = typeof(DllEntry).GetTypeInfo().Assembly;
+
+		//- Add Loggers
+		var assemblyName = assembly.GetName().Name!;
+		builder.Services
+			.SetupFileLogger(assemblyName);
+
+		builder
+			.UseLogger(builder =>
+			{
+				builder.ClearProviders();
+				builder.UseDefaultFileLogger();
+			})
+			.SetFeatureFlags(
+				RVFeatureFlags.ArgumentNoEscapeString |
+				RVFeatureFlags.ContextNoDefaultCall |
+				RVFeatureFlags.ContextArgumentsVoidPtr
+			);
+
+		try
+		{
+			// Create Template Files (Check on each initiation)
+			var basicDir = Path.Combine(Util.AssemblyPath, "CLICK ME !! (Basic Files)");
+
+			if (!Directory.Exists(basicDir))
+				Directory.CreateDirectory(basicDir);
+
+			var resourceNames = assembly.GetManifestResourceNames();
+			foreach (var name in resourceNames)
+			{
+				using var stream = assembly.GetManifestResourceStream(name);
+				if (stream == null) continue;
+
+				var fileName = string.Join(
+						'.',
+						name.Split('.').TakeLast(2)
+					);
+				var path = Path.GetFullPath($"{basicDir}/{fileName}");
+
+				//- Create default templates files
+				try
+				{
+					using FileStream fileStream = new(path, FileMode.CreateNew);
+					stream.CopyTo(fileStream);
+					// LoggerBase.Log(null, $"[Create] default templates file \"{path}\".");
+				}
+				catch (IOException)
+				{
+					// LoggerBase.Log(null, $"[Skip] existing default templates file \"{path}\".");
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			// LoggerBase.Log(ex, $"[Error] creating default templates: {ex.Message}");
+		}
+	}
+
+	[ArmaExport(RVExport.RVExtensionVersion)]
+	public static RVResult RVExtensionVersion(in RVMethod method)
+	{
+		InformationalVersion = RVRuntime<DllEntry>.Version[..(method.OutputSize - 1)];
+
+		//- Start Background Services
+		RVRuntime<DllEntry>
+			.ServiceProvider
+			.GetRequiredService<HostedServiceHandler>()
+			.Start();
+
+		return method.Ok(InformationalVersion);
+	}
+
+	[ArmaExport(RVExport.RVExtensionArgs)]
+	public static RVResult RVExtensionArgs(in RVMethod method)
+	{
+		var localServices = RVRuntime<DllEntry>
+				.ServiceProvider
+				.GetRequiredService<ILocalServices>();
+
+		return localServices.ExecuteArgsAction(in method);
+	}
+
+	/* /// <summary>
 	/// Gets called when Arma starts up and loads all extension.
 	/// It's perfect to load in static objects in a separate thread so that the extension doesn't need any separate initialization
 	/// </summary>
@@ -124,5 +231,5 @@ public sealed class DllEntry
 		return
 			ExtensionStartup.LocalServices?.ExecuteArgsAction(outputPrt, outputSize, functionPtr, argsPrt, argCount)
 			?? -1;
-	}
+	} */
 }

@@ -4,11 +4,13 @@ namespace Component.DiscordEntity;
 
 public record DiscordMessage
 {
-	public string? Content { get; set; }
-	public bool? Tts { get; set; }
-	public string? Username { get; set; }
-	public string? Avatar_Url { get; set; }
-	public string? File { get; set; }
+	public required string Content { get; set; }
+	public string? Username { get; set; } = string.Empty;
+	public bool? Tts { get; set; } = false;
+	public string? Avatar_Url { get; set; } = string.Empty;
+	public string? File { get; set; } = string.Empty;
+
+	public ICollection<EmbedData>? Embeds { get; set; } = [];
 };
 
 public record EmbedData
@@ -124,6 +126,4 @@ public sealed class Types
 	}
 }
 
-public record struct MsgPayload(string Url, int HandlerType, string? MessageID);
-
-
+public readonly record struct MsgPayload(string Url, int HandlerType, string? MessageID);

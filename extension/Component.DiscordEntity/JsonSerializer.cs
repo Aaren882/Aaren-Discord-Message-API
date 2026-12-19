@@ -7,7 +7,7 @@ namespace Component.DiscordEntity;
 	JsonSerializable(typeof(MsgPayload)),
 	JsonSerializable(typeof(DiscordMessage)),
 	JsonSerializable(typeof(EmbedData)),
-	JsonSerializable(typeof(List<EmbedData>)),
+	JsonSerializable(typeof(ICollection<EmbedData>)),
 	JsonSerializable(typeof(DiscordMessageDto))
 ]
 public partial class MsgPayload_JsonContext : JsonSerializerContext;

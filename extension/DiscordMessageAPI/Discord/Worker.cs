@@ -3,86 +3,171 @@ using System.Text.Json;
 using DiscordMessageAPI.ServiceConnection.WebService;
 using ExtensionComponents.Tools;
 using Component.DiscordEntity;
-using static ExtensionComponents.ExtensionStartup;
 using System.Security.Cryptography;
+using Microsoft.Extensions.Logging;
+using System.Collections.Immutable;
 
 namespace DiscordMessageAPI.Discord;
 
-public static class Worker
+public class DiscordWorker(ILogger<DiscordWorker> logger)
 {
-	public static async Task HandlerJson(string[] args)
+	public record Context(
+		MsgPayload HandlerPayload,
+		DiscordMessage Message
+	);
+	public Context GetContext(string[] args)
 	{
+		//- [ Handler<int> , Required Payload<object> ]
+		var handlerType = JsonSerializer.Deserialize(
+			args[0],
+			MsgPayload_JsonContext.Default.MsgPayload
+		);
+
+		// Build embeds array
+		//- Turn Data into List<List<string>> e.g [ ["TITLE","DESC"] , ["11","22] ]
+		ImmutableArray<EmbedData>? embeds = null;
+		if (args.Length > 7)
+		{
+			var embedsData = ParseStringToList(args[6]);
+			var fieldsData = ParseStringToList(args[7].Replace("[[]]", ""));
+
+			foreach (var embed in embedsData)
+			{
+				Resize(embed, 11, "");
+				foreach (var field in fieldsData)
+				{
+					Resize(field, 3, "");
+					embed.AddRange(field);
+				}
+			}
+			logger.LogDebug("GetContext (fieldsData): {data}", args[7]);
+			//- pass Data into "class Types.EmbedData"
+			embeds = embedsData.ConvertAll(data =>
+				new EmbedData(data, fieldsData)
+			).ToImmutableArray();
+		}
+
+		//- Deserialize message
+		DiscordMessage msg = new()
+		{
+			Content = args[1],
+			Username = args[2],
+			Avatar_Url = args.Length > 3 ? args[3] : string.Empty,
+			Tts = args.Length > 4 ? bool.Parse(args[4]) : false,
+			File = args.Length > 5 ? args[5] : string.Empty,
+			Embeds = embeds
+		};
+
+		return new(
+			HandlerPayload: handlerType,
+			Message: msg
+		);
+	}
+	public async Task HandlerJson(string[] args)
+	{
+		// var (handlerPayload, message) = GetContext(args);
+		// var content = message.Content;
+		// var json = Util.ParseJsonMemory(
+		// 	content ??
+		// 	throw new FileLoadException("Cannot Found Empty File.")
+		// );
+
+		var handlerPayload = JsonSerializer.Deserialize(
+			args[0],
+			MsgPayload_JsonContext.Default.MsgPayload
+		);
+
 		//- ["url","json"]
 		var json = Util.ParseJsonMemory(args[1]);
 
 		using MultipartFormDataContent package = new();
 
 		package.Add(new ReadOnlyMemoryContent(json), "payload_json");
-		await DiscordMsg(args[0], package);
+		await DiscordMsg(handlerPayload, package);
 	}
-	public static async Task HandlerJsonFormat(string[] args)
+	public async Task HandlerJsonFormat(string[] args)
 	{
+		// var (handlerPayload, message, _, _) = GetContext(args);
+		// var content = message.Content;
+		var handlerPayload = JsonSerializer.Deserialize(
+			args[0],
+			MsgPayload_JsonContext.Default.MsgPayload
+		);
+
 		//- ["url","json"]
 		var json = args[1];
 
 		using MultipartFormDataContent package = new();
-		Tracer("HandlerJsonFormat", json);
+		logger.LogDebug("HandlerJsonFormat: {data}", json);
 		package.Add(new StringContent(json, Encoding.UTF8), "payload_json");
-		await DiscordMsg(args[0], package);
+		await DiscordMsg(handlerPayload, package);
 	}
-	public static async Task HandleRequest(string[] args)
+	public async Task HandleRequest(string[] args)
 	{
-		using MultipartFormDataContent package = new();
-		var content = args[1];
-		var username = args[2];
-		var avatar = args[3];
-		var tts = args[4];
+		var context = GetContext(args);
+
+		var HandlerPayload = context.HandlerPayload;
+		var messageContent = context.Message;
+
+		// var content = args[1];
+		// var username = args[2];
+		// var avatar = args[3];
+		// var tts = args[4];
 
 		//- File Stream
-		var filePath = args[5];
+		// var filePath = args[5];
 
 		// Discord 2000 character limit
+		var content = messageContent.Content;
+		var tts = messageContent.Tts;
+		var username = messageContent.Username;
+		var avatar_Url = messageContent.Avatar_Url;
+		var filePath = messageContent.File;
+		var embeds = messageContent.Embeds;
 		if (content.Length > 1999) content = content[..1999];
 
-		// Build embeds array
-		//- Turn Data into List<List<string>> e.g [ ["TITLE","DESC"] , ["11","22] ]
-		var embedsData = ParseStringToList(args[6]);
-		var fieldsData = ParseStringToList(args[7].Replace("[[]]", ""));
+		// // Build embeds array
+		// //- Turn Data into List<List<string>> e.g [ ["TITLE","DESC"] , ["11","22] ]
+		// var embedsData = ParseStringToList(args[6]);
+		// var fieldsData = ParseStringToList(args[7].Replace("[[]]", ""));
 
-		foreach (var embed in embedsData)
-		{
-			embed.Resize(11, "");
-			foreach (var field in fieldsData)
-			{
-				field.Resize(3, "");
-				embed.AddRange(field);
-			}
-		}
-		Tracer("HandleRequest (fieldsData)", args[7]);
-		//- pass Data into "class Types.EmbedData"
-		var embeds = embedsData.ConvertAll(data =>
-			new EmbedData(data, fieldsData)
-		).ToList();
-
-		// Prepare the embeds JSON data
-		var embedsJson = BuildEmbedsJson(embeds);
-		Tracer("HandleRequest (embedsJson)", embedsJson);
+		// foreach (var embed in embedsData)
+		// {
+		// 	Resize(embed, 11, "");
+		// 	foreach (var field in fieldsData)
+		// 	{
+		// 		Resize(field, 3, "");
+		// 		embed.AddRange(field);
+		// 	}
+		// }
+		// logger.LogDebug("HandleRequest (fieldsData): {data}", args[7]);
+		// //- pass Data into "class Types.EmbedData"
+		// var embeds = embedsData.ConvertAll(data =>
+		// 	new EmbedData(data, fieldsData)
+		// ).ToList();
 
 		// Bare bones
+		using MultipartFormDataContent package = new();
 		package.Add(new StringContent(content), "content");
-		package.Add(new StringContent(tts), "tts");
+		package.Add(new StringContent($"{tts}"), "tts");
 
-		if (username.Length > 0) package.Add(new StringContent(username), "username");
-		if (avatar.Length > 0) package.Add(new StringContent(avatar), "avatar_url");
-		if (embeds.Count > 0) package.Add(new StringContent(embedsJson, Encoding.UTF8), "payload_json");
+		if (username?.Length > 0) package.Add(new StringContent(username), "username");
+		if (avatar_Url?.Length > 0) package.Add(new StringContent(avatar_Url), "avatar_url");
+		if (embeds?.Count > 0)
+		{
+			// Prepare the embeds JSON data
+			var embedsJson = BuildEmbedsJson(embeds);
+			logger.LogDebug("HandleRequest (embedsJson): {data}", embedsJson);
+			package.Add(new StringContent(embedsJson, Encoding.UTF8), "payload_json");
+		}
 
 		//- Send File .png
 		FileStream? fileStream = null;
 		try
 		{
-			if (filePath.Length > 0)
+			if (filePath?.Length > 0)
 			{
-				Tracer("HandleRequest [filePath] : ", filePath);
+				logger.LogDebug("HandleRequest [filePath]: {data}", filePath);
 				filePath = Path.GetFullPath(filePath);
 
 				fileStream = new(filePath, new FileStreamOptions
@@ -96,7 +181,7 @@ public static class Worker
 				package.Add(new StreamContent(fileStream), "file", filePath);
 			}
 
-			await DiscordMsg(args[0], package);
+			await DiscordMsg(HandlerPayload, package);
 		}
 		finally
 		{
@@ -104,41 +189,41 @@ public static class Worker
 		}
 	}
 
-	private static async Task DiscordMsg(string handlerPayload, MultipartFormDataContent package)
+	private async Task DiscordMsg(MsgPayload handlerPayload, MultipartFormDataContent package)
 	{
-		Tracer("DiscordMsg => \"handlerPayload\"", handlerPayload);
-		Tracer("DiscordMsg => \"package\"", package.ToString()!);
+		logger.LogDebug("DiscordMsg => \"handlerPayload\": {data}", handlerPayload);
+		logger.LogDebug("DiscordMsg => \"package\": {data}", package);
 
 		//- [ Handler<int> , Required Payload<object> ]
-		var handlerType = JsonSerializer.Deserialize(handlerPayload, MsgPayload_JsonContext.Default.MsgPayload);
+		// var handlerType = JsonSerializer.Deserialize(handlerPayload, MsgPayload_JsonContext.Default.MsgPayload);
 
-		Tracer("DiscordMsg", "========================");
-		Tracer("DiscordMsg => \"Url\"", handlerType!.Url);
-		Tracer("DiscordMsg => \"HandlerType\"", handlerType.HandlerType.ToString());
-		Tracer("DiscordMsg => \"MessageID\"", handlerType.MessageID!);
-		var url = handlerType.Url;
+		logger.LogDebug("DiscordMsg: {data}", "========================");
+		logger.LogDebug("DiscordMsg => \"Url\": {data}", handlerPayload!.Url);
+		logger.LogDebug("DiscordMsg => \"HandlerType\": {data}", handlerPayload.HandlerType);
+		logger.LogDebug("DiscordMsg => \"MessageID\": {data}", handlerPayload.MessageID!);
+		var url = handlerPayload.Url;
 
 		try
 		{
 			url = Util.DecryptString(url);
-			_ = (handlerType!) switch
+			_ = (handlerPayload!) switch
 			{
 				//- Http(s) (Patch) request for Editing Message 
-				{ HandlerType: 1 } => await APIRequest.PatchRequest($"https://discord.com/api/webhooks/{url}/messages/{handlerType.MessageID}", package),
+				{ HandlerType: 1 } => await APIRequest.PatchRequest($"https://discord.com/api/webhooks/{url}/messages/{handlerPayload.MessageID}", package),
 				_ => await APIRequest.PostRequest($"https://discord.com/api/webhooks/{url}", package)
 			};
 		}
 		catch (CryptographicException ex)
 		{
-			Logger(ex, "ERROR: Cannot Send Message due to: ");
+			logger.LogError(ex, "ERROR: Cannot Send Message due to: ");
 		}
 		catch (Exception)
 		{
-			Logger(null, "ERROR: Cannot Send Message.");
+			logger.LogError(null, "ERROR: Cannot Send Message.");
 		}
 	}
 
-	private static void Resize<T>(this List<T> list, int sz, T c)
+	private void Resize<T>(List<T> list, int sz, T c)
 	{
 		var cur = list.Count;
 		if (sz < cur)
@@ -154,7 +239,7 @@ public static class Worker
 	}
 
 	//- Translating Data
-	private static List<List<string>> ParseStringToList(string input)
+	private List<List<string>> ParseStringToList(string input)
 	{
 		List<List<string>> result = [];
 
@@ -181,18 +266,18 @@ public static class Worker
 		return result;
 	}
 
-	private static string BuildEmbedsJson(List<EmbedData> embeds)
+	private string BuildEmbedsJson(ICollection<EmbedData> embeds)
 	{
 		StringBuilder embedsJson = new();
 		embedsJson.Append("{ \"embeds\": ");
-		Tracer("BuildEmbedsJson (embeds.Count)", $"{embeds.Count}");
+		logger.LogDebug("BuildEmbedsJson (embeds.Count): {data}", embeds.Count);
 		embedsJson.Append(
 			JsonSerializer.Serialize(
 				embeds,
-				MsgPayload_JsonContext.Default.ListEmbedData
+				MsgPayload_JsonContext.Default.ICollectionEmbedData
 			)
 		);
-		embedsJson.Append("}");
+		embedsJson.Append('}');
 
 		return embedsJson.ToString();
 	}
