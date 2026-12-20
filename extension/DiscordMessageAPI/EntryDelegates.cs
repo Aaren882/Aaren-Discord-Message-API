@@ -1,6 +1,6 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using ArmaExtension.NET.RV;
+using Component.DiscordEntity;
 using DiscordMessageAPI.Discord;
 using ExtensionComponents.Background;
 using ExtensionComponents.Entity;
@@ -166,17 +166,113 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	/// <exception cref="Exception">Thrown if <paramref name="argCount"/> is not equal to 8.</exception>
 	internal RVResult SendMessage(in RVMethod method, string[] args)
 	{
-		if (method.Argc != 8) // async without await because we don't expect a reply
-			throw new Exception("INCORRECT NUMBER OF ARGUMENTS");
+		if (method.Argc != 2)
+			return method.Fail("INCORRECT NUMBER OF ARGUMENTS");
 
-		var codePointStrings = Regex.Replace(args[5], @"[\[\]]", "").Split(',');
+		// var codePointStrings = Regex.Replace(args[5], @"[\[\]]", "").Split(',');
 
-		if (codePointStrings.Length > 1)
-			args[5] = string.Concat(codePointStrings.Select(cp => char.ConvertFromUtf32(int.Parse(cp))));
+		// if (codePointStrings.Length > 1)
+		// 	args[5] = string.Concat(codePointStrings.Select(cp => char.ConvertFromUtf32(int.Parse(cp))));
 
-		if (!DelegatesTaskResolver.TryAddTask(DiscordWorker.HandleRequest(args)))
+		var context = GetContext(args);
+		if (!DelegatesTaskResolver.TryAddTask(DiscordWorker.HandleRequest(context)))
 			return method.Fail($"[{nameof(SendMessage)}] Cannot Add a new request to EntryDelegates.Channel");
 
 		return method.Ok();
+	}
+
+	public record DiscordContext(
+		MsgPayload HandlerPayload,
+		DiscordMessage Message
+	);
+	public DiscordContext GetContext(string[] args)
+	{
+		//- [ Handler<int> , Required Payload<object> ]
+		var handlerType = JsonSerializer.Deserialize(
+			args[0],
+			MsgPayload_JsonContext.Default.MsgPayload
+		);
+		var message = JsonSerializer.Deserialize(
+			args[1],
+			MsgPayload_JsonContext.Default.DiscordMessage
+		) ?? throw new InvalidOperationException("The DiscordMessage payload could not be deserialized.");
+
+		// Build embeds array
+		//- Turn Data into List<List<string>> e.g [ ["TITLE","DESC"] , ["11","22] ]
+		/* ImmutableArray<EmbedData>? embeds = null;
+		if (args.Length > 7)
+		{
+			var embedsData = ParseStringToList(args[6]);
+			var fieldsData = ParseStringToList(args[7].Replace("[[]]", ""));
+
+			foreach (var embed in embedsData)
+			{
+				Resize(embed, 11, "");
+				foreach (var field in fieldsData)
+				{
+					Resize(field, 3, "");
+					embed.AddRange(field);
+				}
+			}
+			Logger.LogDebug("GetContext (fieldsData): {data}", args[7]);
+			//- pass Data into "class Types.EmbedData"
+			embeds = embedsData.ConvertAll(data =>
+				new EmbedData(data, fieldsData)
+			).ToImmutableArray();
+		} */
+
+		//- Deserialize message
+		// DiscordMessage msg = new(args[1..])
+		// {
+		// 	Embeds = embeds
+		// };
+
+		return new(
+			HandlerPayload: handlerType,
+			Message: message
+		);
+	}
+
+	private void Resize<T>(List<T> list, int sz, T c)
+	{
+		var cur = list.Count;
+		if (sz < cur)
+		{
+			list.RemoveRange(sz, cur - sz);
+		}
+		else if (sz > cur)
+		{
+			if (sz > list.Capacity) //this bit is purely an optimization, to avoid multiple automatic capacity changes.
+				list.Capacity = sz;
+			list.AddRange(Enumerable.Repeat(c, sz - cur));
+		}
+	}
+
+	//- Translating Data
+	private List<List<string>> ParseStringToList(string input)
+	{
+		List<List<string>> result = [];
+
+		if (!input.StartsWith("[[") || !input.EndsWith("]]")) return result;
+
+		input = input.Substring(2, input.Length - 4);
+		var innerLists = input.Split(
+			["],["],
+			StringSplitOptions.None
+		);
+
+		foreach (var innerList in innerLists)
+		{
+			var elements = innerList.Split(',')
+				.Select(e => e.Trim(' '));
+
+			var innerResult = elements.Select(
+				element => element.Trim('"', '[', ']')
+			).ToList();
+
+			result.Add(innerResult);
+		}
+
+		return [.. result];
 	}
 }

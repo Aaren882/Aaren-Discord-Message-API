@@ -5,64 +5,12 @@ using ExtensionComponents.Tools;
 using Component.DiscordEntity;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
-using System.Collections.Immutable;
+using static DiscordMessageAPI.EntryDelegates;
 
 namespace DiscordMessageAPI.Discord;
 
 public class DiscordWorker(ILogger<DiscordWorker> logger)
 {
-	public record Context(
-		MsgPayload HandlerPayload,
-		DiscordMessage Message
-	);
-	public Context GetContext(string[] args)
-	{
-		//- [ Handler<int> , Required Payload<object> ]
-		var handlerType = JsonSerializer.Deserialize(
-			args[0],
-			MsgPayload_JsonContext.Default.MsgPayload
-		);
-
-		// Build embeds array
-		//- Turn Data into List<List<string>> e.g [ ["TITLE","DESC"] , ["11","22] ]
-		ImmutableArray<EmbedData>? embeds = null;
-		if (args.Length > 7)
-		{
-			var embedsData = ParseStringToList(args[6]);
-			var fieldsData = ParseStringToList(args[7].Replace("[[]]", ""));
-
-			foreach (var embed in embedsData)
-			{
-				Resize(embed, 11, "");
-				foreach (var field in fieldsData)
-				{
-					Resize(field, 3, "");
-					embed.AddRange(field);
-				}
-			}
-			logger.LogDebug("GetContext (fieldsData): {data}", args[7]);
-			//- pass Data into "class Types.EmbedData"
-			embeds = embedsData.ConvertAll(data =>
-				new EmbedData(data, fieldsData)
-			).ToImmutableArray();
-		}
-
-		//- Deserialize message
-		DiscordMessage msg = new()
-		{
-			Content = args[1],
-			Username = args[2],
-			Avatar_Url = args.Length > 3 ? args[3] : string.Empty,
-			Tts = args.Length > 4 ? bool.Parse(args[4]) : false,
-			File = args.Length > 5 ? args[5] : string.Empty,
-			Embeds = embeds
-		};
-
-		return new(
-			HandlerPayload: handlerType,
-			Message: msg
-		);
-	}
 	public async Task HandlerJson(string[] args)
 	{
 		// var (handlerPayload, message) = GetContext(args);
@@ -98,13 +46,12 @@ public class DiscordWorker(ILogger<DiscordWorker> logger)
 		var json = args[1];
 
 		using MultipartFormDataContent package = new();
-		logger.LogDebug("HandlerJsonFormat: {data}", json);
 		package.Add(new StringContent(json, Encoding.UTF8), "payload_json");
 		await DiscordMsg(handlerPayload, package);
 	}
-	public async Task HandleRequest(string[] args)
+	public async Task HandleRequest(DiscordContext context)
 	{
-		var context = GetContext(args);
+		// var context = GetContext(args);
 
 		var HandlerPayload = context.HandlerPayload;
 		var messageContent = context.Message;
@@ -124,7 +71,7 @@ public class DiscordWorker(ILogger<DiscordWorker> logger)
 		var avatar_Url = messageContent.Avatar_Url;
 		var filePath = messageContent.File;
 		var embeds = messageContent.Embeds;
-		if (content.Length > 1999) content = content[..1999];
+		if (content?.Length > 1999) content = content[..1999];
 
 		// // Build embeds array
 		// //- Turn Data into List<List<string>> e.g [ ["TITLE","DESC"] , ["11","22] ]
@@ -148,7 +95,7 @@ public class DiscordWorker(ILogger<DiscordWorker> logger)
 
 		// Bare bones
 		using MultipartFormDataContent package = new();
-		package.Add(new StringContent(content), "content");
+		package.Add(new StringContent(content ?? ""), "content");
 		package.Add(new StringContent($"{tts}"), "tts");
 
 		if (username?.Length > 0) package.Add(new StringContent(username), "username");
@@ -156,6 +103,7 @@ public class DiscordWorker(ILogger<DiscordWorker> logger)
 		if (embeds?.Count > 0)
 		{
 			// Prepare the embeds JSON data
+			// var embedsJson = JsonSerializer.Serialize(embeds, MsgPayload_JsonContext.Default.ListEmbedData);
 			var embedsJson = BuildEmbedsJson(embeds);
 			logger.LogDebug("HandleRequest (embedsJson): {data}", embedsJson);
 			package.Add(new StringContent(embedsJson, Encoding.UTF8), "payload_json");
@@ -223,50 +171,7 @@ public class DiscordWorker(ILogger<DiscordWorker> logger)
 		}
 	}
 
-	private void Resize<T>(List<T> list, int sz, T c)
-	{
-		var cur = list.Count;
-		if (sz < cur)
-		{
-			list.RemoveRange(sz, cur - sz);
-		}
-		else if (sz > cur)
-		{
-			if (sz > list.Capacity) //this bit is purely an optimization, to avoid multiple automatic capacity changes.
-				list.Capacity = sz;
-			list.AddRange(Enumerable.Repeat(c, sz - cur));
-		}
-	}
-
-	//- Translating Data
-	private List<List<string>> ParseStringToList(string input)
-	{
-		List<List<string>> result = [];
-
-		if (!input.StartsWith("[[") || !input.EndsWith("]]")) return result;
-
-		input = input.Substring(2, input.Length - 4);
-		var innerLists = input.Split(
-			["],["],
-			StringSplitOptions.None
-		);
-
-		foreach (var innerList in innerLists)
-		{
-			var elements = innerList.Split(',')
-				.Select(e => e.Trim(' '));
-
-			var innerResult = elements.Select(
-				element => element.Trim('"', '[', ']')
-			).ToList();
-
-			result.Add(innerResult);
-		}
-
-		return result;
-	}
-
-	private string BuildEmbedsJson(ICollection<EmbedData> embeds)
+	private string BuildEmbedsJson(List<EmbedData> embeds)
 	{
 		StringBuilder embedsJson = new();
 		embedsJson.Append("{ \"embeds\": ");
@@ -274,7 +179,7 @@ public class DiscordWorker(ILogger<DiscordWorker> logger)
 		embedsJson.Append(
 			JsonSerializer.Serialize(
 				embeds,
-				MsgPayload_JsonContext.Default.ICollectionEmbedData
+				MsgPayload_JsonContext.Default.ListEmbedData
 			)
 		);
 		embedsJson.Append('}');

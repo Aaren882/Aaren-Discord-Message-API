@@ -302,13 +302,13 @@ public record DiscordMessageDto : DiscordMessage
 	}
 	public MessageFlags Flags { get; set; } = MessageFlags.None;
 
-	public IEnumerable<EmbedData>? Embeds { get; set; }
+	public ICollection<EmbedData>? Embeds { get; set; }
 	public List<DiscordDto.ComponentBase> Components { get; set; } = [];
 
 	[JsonIgnore]
 	public Stream? FileStream { get; set; }
 	[JsonIgnore]
-	public IEnumerable<FileAttachment>? Attachments { get; set; }
+	public ICollection<FileAttachment>? Attachments { get; set; }
 	[JsonIgnore]
 	public DiscordDto.PollPropertiesDto? poll { get; set; }
 
