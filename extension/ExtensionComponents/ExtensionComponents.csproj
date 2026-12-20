@@ -20,8 +20,9 @@
     </ItemGroup>
 
     <ItemGroup>
-      <PackageReference Include="ArmaExtension.NET" Version="26.0.0-dev.1" />
-      <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.1" />
+      <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
+      <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
+      <PackageReference Include="ArmaExtension.NET" Version="26.3.0" />
       <PackageReference Include="ZLogger" Version="2.6.2" />
     </ItemGroup>
 
