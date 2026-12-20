@@ -11,7 +11,7 @@ namespace ExtensionComponents.Entity;
 public abstract class EntryDelegatesBase
 {
 	protected static ILogger<EntryDelegatesBase> Logger { get; private set; } = NullLogger<EntryDelegatesBase>.Instance;
-	private readonly IServiceProvider ServiceProvider;
+	protected readonly IServiceProvider ServiceProvider;
 	protected EntryDelegatesBase(
 		ILogger<EntryDelegatesBase> logger,
 		IServiceProvider serviceProvider
@@ -25,21 +25,21 @@ public abstract class EntryDelegatesBase
 	private delegate RVResult InnerRegistryAction<in T>(T instance, in RVMethod method, string[] args) where T : EntryDelegatesBase;
 
 	private readonly Dictionary<byte[], RegistryAction> _actionsDict = new(Utf8ByteArrayComparer.Ordinal);
-	private Dictionary<byte[], RegistryAction>.AlternateLookup<ReadOnlySpan<byte>> Actions;
+	protected Dictionary<byte[], RegistryAction>.AlternateLookup<ReadOnlySpan<byte>> Actions;
 
-	public RVResult Execute(in RVMethod method)
+	public virtual RVResult Execute(in RVMethod method)
 	{
 		var input = method.GetFunctionBuffer();
-		var functionString = method.GetFunctionString();
 
 		//- Trying find the action
 		if (!Actions.TryGetValue(input, out var action))
 		{
+			var functionString = method.GetFunctionString();
 			throw new NullReferenceException($"Function \"{functionString}\" is not exist.");
 		}
 
 		var argsStringArray = method.GetArgStringArray();
-		Logger.LogDebug("[{function}] Function Found! Passing arguments ([{args}], {ArgsCount})", functionString, argsStringArray, argsStringArray.Length);
+		Logger.LogDebug("Function Found! Passing arguments ([{args}], {ArgsCount})", argsStringArray, argsStringArray.Length);
 		return action(ServiceProvider, in method, argsStringArray);
 	}
 

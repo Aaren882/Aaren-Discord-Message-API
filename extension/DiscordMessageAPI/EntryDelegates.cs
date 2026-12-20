@@ -27,6 +27,22 @@ public sealed class EntryDelegates : EntryDelegatesBase
 		DiscordWorker = discordWorker;
 	}
 
+	public override RVResult Execute(in RVMethod method)
+	{
+		var input = method.GetFunctionBuffer();
+		var functionString = method.GetFunctionString();
+
+		//- Trying find the action
+		if (!base.Actions.TryGetValue(input, out var action))
+		{
+			throw new NullReferenceException($"Function \"{functionString}\" is not exist.");
+		}
+
+		var argsStringArray = method.GetArgStringArray();
+		Logger.LogDebug("[{function}] Function Found! Passing arguments ([{args}], {ArgsCount})", functionString, argsStringArray, argsStringArray.Length);
+		return action(base.ServiceProvider, in method, argsStringArray);
+	}
+
 	/// <summary>
 	/// Initation for Clients (Players)
 	/// </summary>
