@@ -6,24 +6,22 @@ using ExtensionComponents.Background;
 using ExtensionComponents.Entity;
 using ExtensionComponents.Tools;
 using Microsoft.Extensions.Logging;
+using static DiscordMessageAPI.Discord.DiscordMethod;
 using static ExtensionComponents.ExtensionStartup;
 
 namespace DiscordMessageAPI;
 
 public sealed class EntryDelegates : EntryDelegatesBase
 {
-	private readonly DelegatesTaskResolver DelegatesTaskResolver;
 	private readonly DiscordWorker DiscordWorker;
 
 	public EntryDelegates(
 		ILogger<EntryDelegates> logger,
 		IServiceProvider serviceProvider,
-		DiscordWorker discordWorker,
-		DelegatesTaskResolver delegatesTaskResolver
+		DiscordWorker discordWorker
 	) : base(logger, serviceProvider)
 	{
 		GetActionsMap<EntryDelegates>();
-		DelegatesTaskResolver = delegatesTaskResolver;
 		DiscordWorker = discordWorker;
 	}
 
@@ -95,10 +93,6 @@ public sealed class EntryDelegates : EntryDelegatesBase
 			throw new Exception("NO WEBHOOK EXIST.");
 		}
 
-		// output.Append(webhookSel < 0 // output can be like ["ww", "ww"]
-		// 	? $"[[\"{string.Join("\",\"", ALLWebhooks.Webhooks)}\"],\"{InitTime}\"]"
-		// 	: $"[\"{ALLWebhooks.Webhooks[webhookSel]}\",\"{InitTime}\"]");
-
 		var result = webhookSel < 0 // output can be like ["ww", "ww"]
 			? $"[[\"{string.Join("\",\"", ALLWebhooks.Webhooks)}\"],\"{InitTime}\"]"
 			: $"[\"{ALLWebhooks.Webhooks[webhookSel]}\",\"{InitTime}\"]";
@@ -118,7 +112,6 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	internal RVResult ParseJson(in RVMethod method, string[] args)
 	{
 		var json = Util.ParseJson(args[0]);
-		// output.Append(json);
 		return method.Ok(json);
 	}
 
@@ -132,7 +125,8 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	/// <returns>Always returns 1 to indicate successful handling of the command.</returns>
 	internal RVResult HandlerJson(in RVMethod method, string[] args)
 	{
-		if (!DelegatesTaskResolver.TryAddTask(DiscordWorker.HandlerJson(args)))
+		HandlerContext context = new(MethodType.Json, args[0], args[1]);
+		if (!DiscordWorker.TryAddTask(context))
 			return method.Fail($"[{nameof(HandlerJson)}] Cannot Add a new request to EntryDelegates.Channel");
 
 		return method.Ok();
@@ -147,7 +141,8 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	/// <returns>Always returns 1 to indicate successful processing.</returns>
 	internal RVResult HandlerJsonFormat(in RVMethod method, string[] args)
 	{
-		if (!DelegatesTaskResolver.TryAddTask(DiscordWorker.HandlerJsonFormat(args)))
+		HandlerContext context = new(MethodType.JsonFormat, args[0], args[1]);
+		if (!DiscordWorker.TryAddTask(context))
 			return method.Fail($"[{nameof(HandlerJsonFormat)}] Cannot Add a new request to EntryDelegates.Channel");
 
 		return method.Ok();
@@ -169,110 +164,10 @@ public sealed class EntryDelegates : EntryDelegatesBase
 		if (method.Argc != 2)
 			return method.Fail("INCORRECT NUMBER OF ARGUMENTS");
 
-		// var codePointStrings = Regex.Replace(args[5], @"[\[\]]", "").Split(',');
-
-		// if (codePointStrings.Length > 1)
-		// 	args[5] = string.Concat(codePointStrings.Select(cp => char.ConvertFromUtf32(int.Parse(cp))));
-
-		var context = GetContext(args);
-		if (!DelegatesTaskResolver.TryAddTask(DiscordWorker.HandleRequest(context)))
+		HandlerContext context = new(MethodType.Request, args[0], args[1]);
+		if (!DiscordWorker.TryAddTask(context))
 			return method.Fail($"[{nameof(SendMessage)}] Cannot Add a new request to EntryDelegates.Channel");
 
 		return method.Ok();
-	}
-
-	public record DiscordContext(
-		MsgPayload HandlerPayload,
-		DiscordMessage Message
-	);
-	public DiscordContext GetContext(string[] args)
-	{
-		//- [ Handler<int> , Required Payload<object> ]
-		var handlerType = JsonSerializer.Deserialize(
-			args[0],
-			MsgPayload_JsonContext.Default.MsgPayload
-		);
-		var message = JsonSerializer.Deserialize(
-			args[1],
-			MsgPayload_JsonContext.Default.DiscordMessage
-		) ?? throw new InvalidOperationException("The DiscordMessage payload could not be deserialized.");
-
-		// Build embeds array
-		//- Turn Data into List<List<string>> e.g [ ["TITLE","DESC"] , ["11","22] ]
-		/* ImmutableArray<EmbedData>? embeds = null;
-		if (args.Length > 7)
-		{
-			var embedsData = ParseStringToList(args[6]);
-			var fieldsData = ParseStringToList(args[7].Replace("[[]]", ""));
-
-			foreach (var embed in embedsData)
-			{
-				Resize(embed, 11, "");
-				foreach (var field in fieldsData)
-				{
-					Resize(field, 3, "");
-					embed.AddRange(field);
-				}
-			}
-			Logger.LogDebug("GetContext (fieldsData): {data}", args[7]);
-			//- pass Data into "class Types.EmbedData"
-			embeds = embedsData.ConvertAll(data =>
-				new EmbedData(data, fieldsData)
-			).ToImmutableArray();
-		} */
-
-		//- Deserialize message
-		// DiscordMessage msg = new(args[1..])
-		// {
-		// 	Embeds = embeds
-		// };
-
-		return new(
-			HandlerPayload: handlerType,
-			Message: message
-		);
-	}
-
-	private void Resize<T>(List<T> list, int sz, T c)
-	{
-		var cur = list.Count;
-		if (sz < cur)
-		{
-			list.RemoveRange(sz, cur - sz);
-		}
-		else if (sz > cur)
-		{
-			if (sz > list.Capacity) //this bit is purely an optimization, to avoid multiple automatic capacity changes.
-				list.Capacity = sz;
-			list.AddRange(Enumerable.Repeat(c, sz - cur));
-		}
-	}
-
-	//- Translating Data
-	private List<List<string>> ParseStringToList(string input)
-	{
-		List<List<string>> result = [];
-
-		if (!input.StartsWith("[[") || !input.EndsWith("]]")) return result;
-
-		input = input.Substring(2, input.Length - 4);
-		var innerLists = input.Split(
-			["],["],
-			StringSplitOptions.None
-		);
-
-		foreach (var innerList in innerLists)
-		{
-			var elements = innerList.Split(',')
-				.Select(e => e.Trim(' '));
-
-			var innerResult = elements.Select(
-				element => element.Trim('"', '[', ']')
-			).ToList();
-
-			result.Add(innerResult);
-		}
-
-		return [.. result];
 	}
 }

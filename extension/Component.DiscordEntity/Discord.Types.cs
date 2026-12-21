@@ -141,4 +141,4 @@ public sealed class Types
 	}
 }
 
-public readonly record struct MsgPayload(string Url, int HandlerType, string? MessageID);
+public record DiscordMessageHeader(string Url, int HandlerType, string? MessageID);

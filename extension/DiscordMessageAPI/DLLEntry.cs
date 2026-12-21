@@ -4,7 +4,6 @@ using ArmaExtension.NET.Interop;
 using ArmaExtension.NET.RV;
 using DiscordMessageAPI.Discord;
 using ExtensionComponents;
-using ExtensionComponents.Background;
 using ExtensionComponents.Entity;
 using ExtensionComponents.Services;
 using ExtensionComponents.Tools;
@@ -34,13 +33,18 @@ public class DllEntry : IRVRuntimeStarter
 	public void Configure(RVRuntimeBuilder builder)
 	{
 		builder.Services
-				.AddSingleton<ILocalServices, LocalServices>()
+				// .AddSingleton<ILocalServices, LocalServices>()
 				.AddSingleton<EntryDelegatesBase, EntryDelegates>()
-				.AddSingleton<DiscordWorker>()
 				.AddSingleton<HostedServiceHandler>()
-				.AddSingleton<DelegatesTaskResolver>()
-				.AddHostedService<DelegatesTaskResolver>(sp =>
-					sp.GetRequiredService<DelegatesTaskResolver>()
+
+				//- Scoped Services
+				.AddKeyedScoped<DiscordMethod, JsonDiscordMethod>(DiscordMethod.MethodType.Json)
+				.AddKeyedScoped<DiscordMethod, JsonFormatDiscordMethod>(DiscordMethod.MethodType.JsonFormat)
+				.AddKeyedScoped<DiscordMethod, RequestDiscordMethod>(DiscordMethod.MethodType.Request)
+
+				.AddSingleton<DiscordWorker>()
+				.AddHostedService<DiscordWorker>(sp =>
+					sp.GetRequiredService<DiscordWorker>()
 				);
 		//- Assembly Info
 		var assembly = typeof(DllEntry).GetTypeInfo().Assembly;
@@ -118,11 +122,11 @@ public class DllEntry : IRVRuntimeStarter
 	[ArmaExport(RVExport.RVExtensionArgs)]
 	public static RVResult RVExtensionArgs(in RVMethod method)
 	{
-		var localServices = RVRuntime<DllEntry>
+		var entryDelegates = RVRuntime<DllEntry>
 				.ServiceProvider
-				.GetRequiredService<ILocalServices>();
+				.GetRequiredService<EntryDelegatesBase>();
 
-		return localServices.ExecuteArgsAction(in method);
+		return entryDelegates.Execute(in method);
 	}
 
 	/* /// <summary>
