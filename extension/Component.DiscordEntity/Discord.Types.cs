@@ -123,8 +123,8 @@ public sealed class Types
 	}
 	public record FieldEmbed
 	{
-		public string name { get; set; }
-		public string value { get; set; }
+		public string name { get; set; } = string.Empty;
+		public string value { get; set; } = string.Empty;
 		public bool inline { get; set; }
 
 		[JsonConstructor]

@@ -66,7 +66,7 @@ public class JsonDiscordMethod(ILogger<JsonDiscordMethod> logger) : DiscordMetho
 			Message: message
 		);
 	}
-	protected override Task Execute(DiscordContext discordContext, CancellationToken ct = default)
+	protected override Task Execute(DiscordContext discordContext, CancellationToken ct)
 	{
 		return SendRequest(discordContext, ct);
 	}
@@ -86,7 +86,7 @@ public class JsonFormatDiscordMethod(ILogger<JsonFormatDiscordMethod> logger) : 
 			Message: message
 		);
 	}
-	protected override Task Execute(DiscordContext discordContext, CancellationToken ct = default)
+	protected override Task Execute(DiscordContext discordContext, CancellationToken ct)
 	{
 		return SendRequest(discordContext, ct);
 	}
@@ -106,7 +106,7 @@ public class RequestDiscordMethod(ILogger<RequestDiscordMethod> logger) : Discor
 			Message: message
 		);
 	}
-	protected override Task Execute(DiscordContext discordContext, CancellationToken ct = default)
+	protected override Task Execute(DiscordContext discordContext, CancellationToken ct)
 	{
 		logger.LogDebug("{Message}", discordContext.Message);
 		return SendRequest(discordContext, ct);

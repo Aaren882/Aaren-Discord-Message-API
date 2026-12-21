@@ -3,7 +3,6 @@ using ArmaExtension.NET;
 using ArmaExtension.NET.Interop;
 using ArmaExtension.NET.RV;
 using DiscordMessageAPI.Discord;
-using ExtensionComponents;
 using ExtensionComponents.Entity;
 using ExtensionComponents.Services;
 using ExtensionComponents.Tools;
