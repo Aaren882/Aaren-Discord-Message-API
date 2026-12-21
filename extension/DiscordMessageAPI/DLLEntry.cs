@@ -13,6 +13,7 @@ namespace DiscordMessageAPI;
 
 public class DllEntry : IRVRuntimeStarter
 {
+	private static Assembly Assembly => typeof(DllEntry).GetTypeInfo().Assembly;
 	private static string InformationalVersion = string.Empty;
 	public string Version
 	{
@@ -21,8 +22,7 @@ public class DllEntry : IRVRuntimeStarter
 			if (!string.IsNullOrEmpty(InformationalVersion))
 				return InformationalVersion;
 
-			var assembly = typeof(DllEntry).GetTypeInfo().Assembly;
-			return assembly
+			return Assembly
 				.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!
 				.InformationalVersion;
 		}
@@ -43,11 +43,9 @@ public class DllEntry : IRVRuntimeStarter
 				.AddHostedService<DiscordWorker>(sp =>
 					sp.GetRequiredService<DiscordWorker>()
 				);
-		//- Assembly Info
-		var assembly = typeof(DllEntry).GetTypeInfo().Assembly;
 
 		//- Add Loggers
-		var assemblyName = assembly.GetName().Name!;
+		var assemblyName = Assembly.GetName().Name!;
 		builder.Services
 			.SetupFileLogger(assemblyName);
 
@@ -62,6 +60,18 @@ public class DllEntry : IRVRuntimeStarter
 				RVFeatureFlags.ContextNoDefaultCall |
 				RVFeatureFlags.ContextArgumentsVoidPtr
 			);
+	}
+
+	[ArmaExport(RVExport.RVExtensionVersion)]
+	public static RVResult RVExtensionVersion(in RVMethod method)
+	{
+		InformationalVersion = RVRuntime<DllEntry>.Version[..(method.OutputSize - 1)];
+
+		//- Start Background Services
+		RVRuntime<DllEntry>
+			.ServiceProvider
+			.GetRequiredService<HostedServiceHandler>()
+			.Start();
 
 		try
 		{
@@ -71,6 +81,7 @@ public class DllEntry : IRVRuntimeStarter
 			if (!Directory.Exists(basicDir))
 				Directory.CreateDirectory(basicDir);
 
+			var assembly = Assembly;
 			var resourceNames = assembly.GetManifestResourceNames();
 			foreach (var name in resourceNames)
 			{
@@ -88,30 +99,18 @@ public class DllEntry : IRVRuntimeStarter
 				{
 					using FileStream fileStream = new(path, FileMode.CreateNew);
 					stream.CopyTo(fileStream);
-					// LoggerBase.Log(null, $"[Create] default templates file \"{path}\".");
+					method.LogInformation($"[Create] default templates file \"{path}\".");
 				}
 				catch (IOException)
 				{
-					// LoggerBase.Log(null, $"[Skip] existing default templates file \"{path}\".");
+					method.LogInformation($"[Skip] existing default templates file \"{path}\".");
 				}
 			}
 		}
 		catch (Exception ex)
 		{
-			// LoggerBase.Log(ex, $"[Error] creating default templates: {ex.Message}");
+			method.LogInformation($"[Error] creating default templates: {ex.Message}");
 		}
-	}
-
-	[ArmaExport(RVExport.RVExtensionVersion)]
-	public static RVResult RVExtensionVersion(in RVMethod method)
-	{
-		InformationalVersion = RVRuntime<DllEntry>.Version[..(method.OutputSize - 1)];
-
-		//- Start Background Services
-		RVRuntime<DllEntry>
-			.ServiceProvider
-			.GetRequiredService<HostedServiceHandler>()
-			.Start();
 
 		return method.Ok(InformationalVersion);
 	}
