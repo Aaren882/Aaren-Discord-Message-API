@@ -92,7 +92,7 @@ private _message = createHashMapFromArray [
 {
   private _embed= _x;
   _embed params [
-    ["_title", "", [""]], ["_description", "", [""]], ["_color", "", [""]], ["_timestamp", "", [""]],
+    ["_title", "", [""]], ["_description", "", [""]], ["_color", "", [""]], ["_timestamp", false, [true]],
 
     ["_authorName", "", [""]], ["_authorUrl", "", [""]], ["_authorIconUrl", "", [""]],
 
@@ -129,7 +129,7 @@ private _message = createHashMapFromArray [
     "description",
     "color",
     "timestamp"
-  ] createHashMapFromArray [_title, _description, _color, _timestamp];
+  ] createHashMapFromArray [_title, _description, _color, str _timestamp];
 
   _embedMap set ["author", _authorData];
   _embedMap set ["image", _imageData];
