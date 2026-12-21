@@ -1,6 +1,5 @@
 {
   global:
-    RVExtension;
     RVExtensionArgs;
     RVExtensionFeatureFlags;
     RVExtensionVersion;
