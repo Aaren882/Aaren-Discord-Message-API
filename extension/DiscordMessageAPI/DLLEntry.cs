@@ -8,7 +8,6 @@ using ExtensionComponents.Services;
 using ExtensionComponents.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using RVFeatureFlags = ArmaExtension.NET.RV.RVFeatureFlags;
 
 namespace DiscordMessageAPI;
 
@@ -32,7 +31,6 @@ public class DllEntry : IRVRuntimeStarter
 	public void Configure(RVRuntimeBuilder builder)
 	{
 		builder.Services
-				// .AddSingleton<ILocalServices, LocalServices>()
 				.AddSingleton<EntryDelegatesBase, EntryDelegates>()
 				.AddSingleton<HostedServiceHandler>()
 

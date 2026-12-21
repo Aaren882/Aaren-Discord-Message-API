@@ -1,5 +1,4 @@
 using System.Reflection;
-using ExtensionComponents;
 using ExtensionComponents.Entity;
 using ExtensionComponents.Tools;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,7 +6,6 @@ using ServiceConnection;
 using ArmaExtension.NET;
 using ArmaExtension.NET.RV;
 using ArmaExtension.NET.Interop;
-using RVFeatureFlags = ArmaExtension.NET.RV.RVFeatureFlags;
 using DiscordMessageAPIService.Service;
 using Microsoft.Extensions.Logging;
 using ExtensionComponents.Services;
@@ -34,7 +32,6 @@ public class DllEntry : IRVRuntimeStarter
 	public void Configure(RVRuntimeBuilder builder)
 	{
 		builder.Services
-				.AddSingleton<ILocalServices, LocalServices>()
 				.AddSingleton<RVCallContextRegistry>()
 				.AddSingleton<RVCallbackRegistry>()
 				.AddSingleton<HostedServiceHandler>()
@@ -109,9 +106,9 @@ public class DllEntry : IRVRuntimeStarter
 	{
 		var localServices = RVRuntime<DllEntry>
 				.ServiceProvider
-				.GetRequiredService<ILocalServices>();
+				.GetRequiredService<EntryDelegatesBase>();
 
-		return localServices.ExecuteArgsAction(in method);
+		return localServices.Execute(in method);
 	}
 	/* public static int RVExtensionArgs(nint outputPrt, int outputSize, nint functionPtr, nint argsPrt, int argCount)
 	{

@@ -1,12 +1,11 @@
 using System.Text;
-using ArmaExtension.NET.Helpers;
 using ArmaExtension.NET.RV;
 using ExtensionComponents.Entity;
 using Microsoft.Extensions.Logging;
 
 namespace ExtensionComponents;
 
-public class LocalServices(ILogger<LocalServices> Logger, EntryDelegatesBase entryDelegates) : ILocalServices
+public class LocalServices(ILogger<LocalServices> Logger, EntryDelegatesBase entryDelegates)
 {
 	public unsafe void Output(nint destination, int outputSize, string data)
 	{
