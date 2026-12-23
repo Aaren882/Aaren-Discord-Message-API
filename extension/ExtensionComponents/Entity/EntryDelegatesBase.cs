@@ -57,12 +57,12 @@ public abstract class EntryDelegatesBase
 		.Where(m =>
 		{
 			var p = m.GetParameters();
-			if (p.Length != 2) return false;
+			if (p.Length < 1) return false;
 
 			var paramCheck = p[0].ParameterType == typeof(RVMethod).MakeByRefType();
 			var returnCheck = m.ReturnType == typeof(RVResult);
 
-			return p.Length == 2 && paramCheck && returnCheck;
+			return paramCheck && returnCheck;
 		}).ToArray();
 
 		foreach (var method in methods)
