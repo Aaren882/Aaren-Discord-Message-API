@@ -6,6 +6,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
 using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
+using System.Security.Cryptography;
+using DiscordMessageAPI.ServiceConnection.WebService;
 
 namespace DiscordMessageAPI.Discord;
 
@@ -38,9 +40,9 @@ public class DiscordWorker(
 			{
 				var method = asyncServiceScope
 					.ServiceProvider
-					.GetRequiredKeyedService<DiscordMethod>(item.MethodType);
+					.GetRequiredKeyedService<IDiscordMethod>(item.MethodType);
 
-				await method.InternalExecute(item, stoppingToken);
+				await InternalExecute(item, method, stoppingToken);
 			}
 			catch (Exception ex)
 			{
@@ -48,67 +50,118 @@ public class DiscordWorker(
 			}
 		}
 	}
-}
 
-public class JsonDiscordMethod(ILogger<JsonDiscordMethod> logger) : DiscordMethod(logger)
-{
-	protected override DiscordContext GetContext(string header, string content)
+	public static DiscordMessageHeader GetHeader(string header)
 	{
-		var json = Util.ParseJsonMemory(content);
+		return JsonSerializer.Deserialize(
+			header,
+			MsgPayload_JsonContext.Default.DiscordMessageHeader
+		) ?? throw new InvalidOperationException("The \"DiscordMessageHeader\" payload could not be deserialized.");
+	}
 
-		var message = JsonSerializer.Deserialize(
-			json.Span,
-			MsgPayload_JsonContext.Default.DiscordMessage
-		) ?? throw new InvalidOperationException("The \"DiscordMessage\" payload could not be deserialized.");
+	private Task InternalExecute(HandlerContext handlerContext, IDiscordMethod discordMethod, CancellationToken ct = default)
+	{
+		var ctx = discordMethod.GetContext(handlerContext.Header, handlerContext.Content);
+		logger.LogInformation("Starting execution for handler type \"{Type}\" with message content: \"{Message}\"", handlerContext.MethodType, ctx.Message);
+		return SendRequest(ctx, ct);
+	}
 
-		return new(
-			HeaderPayload: GetHeader(header),
-			Message: message
+	private async Task SendRequest(DiscordContext discordContext, CancellationToken ct = default)
+	{
+		var (HandlerPayload, messageContent) = discordContext;
+
+		// Discord 2000 character limit
+		var content = messageContent.Content;
+		var tts = messageContent.Tts;
+		var username = messageContent.Username;
+		var avatar_Url = messageContent.Avatar_Url;
+		var filePath = messageContent.File;
+		var embeds = messageContent.Embeds;
+		if (content?.Length > 1999) content = content[..1999];
+
+		// Bare bones
+		using MultipartFormDataContent package = new();
+		package.Add(new StringContent(content ?? ""), "content");
+		package.Add(new StringContent($"{tts}"), "tts");
+
+		if (username?.Length > 0) package.Add(new StringContent(username), "username");
+		if (avatar_Url?.Length > 0) package.Add(new StringContent(avatar_Url), "avatar_url");
+		if (embeds?.Count > 0)
+		{
+			// Prepare the embeds JSON data
+			var embedsJson = BuildEmbedsJson(embeds);
+			logger.LogDebug("HandleRequest (embedsJson): {data}", embedsJson);
+			package.Add(new StringContent(embedsJson, Encoding.UTF8), "payload_json");
+		}
+
+		//- Send File .png
+		FileStream? fileStream = null;
+		try
+		{
+			if (filePath?.Length > 0)
+			{
+				logger.LogDebug("HandleRequest [filePath]: {data}", filePath);
+				filePath = Path.GetFullPath(filePath);
+
+				fileStream = new(filePath, new FileStreamOptions
+				{
+					Mode = FileMode.Open,
+					Access = FileAccess.Read,
+					Share = FileShare.ReadWrite,
+					Options = FileOptions.Asynchronous,
+					BufferSize = 4 * 1024
+				});
+				package.Add(new StreamContent(fileStream), "file", filePath);
+			}
+
+			await DiscordMsg(HandlerPayload, package, ct);
+		}
+		finally
+		{
+			fileStream?.Dispose(); //- Dispose after Task finished.
+		}
+	}
+
+	private async Task DiscordMsg(DiscordMessageHeader handlerPayload, MultipartFormDataContent package, CancellationToken ct = default)
+	{
+		logger.LogDebug("DiscordMsg => \"handlerPayload\": {data}", handlerPayload);
+		logger.LogDebug("DiscordMsg => \"package\": {data}", package);
+
+		try
+		{
+			var url = Util.DecryptString(handlerPayload.Url);
+			_ = (handlerPayload!) switch
+			{
+				//- Http(s) (Patch) request for Editing Message 
+				{ HandlerType: 1 } => await APIRequest.PatchRequest($"https://discord.com/api/webhooks/{url}/messages/{handlerPayload.MessageID}", package, null, ct),
+				_ => await APIRequest.PostRequest($"https://discord.com/api/webhooks/{url}", package, null, ct)
+			};
+		}
+		catch (CryptographicException ex)
+		{
+			logger.LogError(ex, "ERROR: Cannot Send Message due to: ");
+		}
+		catch (Exception)
+		{
+			logger.LogError(null, "ERROR: Cannot Send Message.");
+		}
+	}
+
+	private string BuildEmbedsJson(List<EmbedData> embeds)
+	{
+		StringBuilder embedsJson = new();
+		embedsJson.Append("{ \"embeds\": ");
+		logger.LogDebug("BuildEmbedsJson (embeds.Count): {data}", embeds.Count);
+		embedsJson.Append(
+			JsonSerializer.Serialize(
+				embeds,
+				MsgPayload_JsonContext.Default.ListEmbedData
+			)
 		);
-	}
-	protected override Task Execute(DiscordContext discordContext, CancellationToken ct)
-	{
-		return SendRequest(discordContext, ct);
-	}
-}
-public class JsonFormatDiscordMethod(ILogger<JsonFormatDiscordMethod> logger) : DiscordMethod(logger)
-{
-	protected override DiscordContext GetContext(string header, string content)
-	{
-		//- ["url","json"]
-		var message = JsonSerializer.Deserialize(
-			content,
-			MsgPayload_JsonContext.Default.DiscordMessage
-		) ?? throw new InvalidOperationException("The \"DiscordMessage\" payload could not be deserialized.");
+		embedsJson.Append('}');
 
-		return new(
-			HeaderPayload: GetHeader(header),
-			Message: message
-		);
-	}
-	protected override Task Execute(DiscordContext discordContext, CancellationToken ct)
-	{
-		return SendRequest(discordContext, ct);
+		return embedsJson.ToString();
 	}
 }
-public class RequestDiscordMethod(ILogger<RequestDiscordMethod> logger) : DiscordMethod(logger)
-{
-	protected override DiscordContext GetContext(string header, string content)
-	{
-		//- [ Handler<int> , Required Payload<object> ]
-		var message = JsonSerializer.Deserialize(
-			content,
-			MsgPayload_JsonContext.Default.DiscordMessage
-		) ?? throw new InvalidOperationException("The \"DiscordMessage\" payload could not be deserialized.");
 
-		return new(
-			HeaderPayload: GetHeader(header),
-			Message: message
-		);
-	}
-	protected override Task Execute(DiscordContext discordContext, CancellationToken ct)
-	{
-		logger.LogDebug("{Message}", discordContext.Message);
-		return SendRequest(discordContext, ct);
-	}
-}
+

@@ -1,12 +1,9 @@
 using System.Text.Json;
 using ArmaExtension.NET.RV;
-using Component.DiscordEntity;
 using DiscordMessageAPI.Discord;
-using ExtensionComponents.Background;
 using ExtensionComponents.Entity;
 using ExtensionComponents.Tools;
 using Microsoft.Extensions.Logging;
-using static DiscordMessageAPI.Discord.DiscordMethod;
 using static ExtensionComponents.ExtensionStartup;
 
 namespace DiscordMessageAPI;
@@ -32,9 +29,7 @@ public sealed class EntryDelegates : EntryDelegatesBase
 
 		//- Trying find the action
 		if (!base.Actions.TryGetValue(input, out var action))
-		{
-			throw new NullReferenceException($"Function \"{functionString}\" is not exist.");
-		}
+			return method.Fail($"Function \"{functionString}\" is not exist.");
 
 		var argsStringArray = method.GetArgStringArray();
 		Logger.LogDebug("[{function}] Function Found! Passing arguments ([{args}], {ArgsCount})", functionString, argsStringArray, argsStringArray.Length);
@@ -50,9 +45,8 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	internal RVResult Init_Player(in RVMethod method, string[] args)
 	{
 		if (ExtensionWebhookInit)
-		{
 			Logger.LogWarning("Trying to re-invoke \"Init_Player\".");
-		}
+
 		InitTime = args[0]; //- From Server
 		Logger.LogDebug("InitTime => \"{InitTime}\"", InitTime);
 
@@ -61,8 +55,6 @@ public sealed class EntryDelegates : EntryDelegatesBase
 
 	internal RVResult Init_Server(in RVMethod method, string[] args)
 	{
-		// var webhooksCount = Refresh_Webhooks(output, ["-1"], argCount); //- Get Webhooks
-
 		return Refresh_Webhooks(in method, ["-1"]);
 	}
 	/// <summary>
@@ -80,7 +72,6 @@ public sealed class EntryDelegates : EntryDelegatesBase
 			WebhooksStorage_JsonContext.Default.WebhooksStorage
         ) ?? throw new InvalidDataException("Failed to deserialize webhooks from \"Webhooks.json.\"");
 
-		// Tracer("Refresh_Webhooks", ALLWebhooks.ToString());
 		Logger.LogDebug("[Refresh_Webhooks]: \"{webhooks}\"", ALLWebhooks);
 
 		var webhooksCount = ALLWebhooks.Webhooks.Length;
@@ -89,9 +80,7 @@ public sealed class EntryDelegates : EntryDelegatesBase
 
 		//- Exit if there's no Webhook
 		if (webhooksCount == 0)
-		{
-			throw new Exception("NO WEBHOOK EXIST.");
-		}
+			return method.Fail("NO WEBHOOK EXIST.");
 
 		var result = webhookSel < 0 // output can be like ["ww", "ww"]
 			? $"[[\"{string.Join("\",\"", ALLWebhooks.Webhooks)}\"],\"{InitTime}\"]"
@@ -111,6 +100,9 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	/// <returns>Always returns 1 to indicate successful processing of the first argument.</returns>
 	internal RVResult ParseJson(in RVMethod method, string[] args)
 	{
+		if (method.Argc != 1)
+			return method.Fail("INCORRECT NUMBER OF ARGUMENTS");
+
 		var json = Util.ParseJson(args[0]);
 		return method.Ok(json);
 	}
@@ -125,7 +117,10 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	/// <returns>Always returns 1 to indicate successful handling of the command.</returns>
 	internal RVResult HandlerJson(in RVMethod method, string[] args)
 	{
-		HandlerContext context = new(MethodType.Json, args[0], args[1]);
+		if (method.Argc != 2)
+			return method.Fail("INCORRECT NUMBER OF ARGUMENTS");
+
+		HandlerContext context = new(MethodType.SendJson, args[0], args[1]);
 		if (!DiscordWorker.TryAddTask(context))
 			return method.Fail($"[{nameof(HandlerJson)}] Cannot Add a new request to EntryDelegates.Channel");
 
@@ -141,7 +136,10 @@ public sealed class EntryDelegates : EntryDelegatesBase
 	/// <returns>Always returns 1 to indicate successful processing.</returns>
 	internal RVResult HandlerJsonFormat(in RVMethod method, string[] args)
 	{
-		HandlerContext context = new(MethodType.JsonFormat, args[0], args[1]);
+		if (method.Argc != 2)
+			return method.Fail("INCORRECT NUMBER OF ARGUMENTS");
+
+		HandlerContext context = new(MethodType.SendJsonFormat, args[0], args[1]);
 		if (!DiscordWorker.TryAddTask(context))
 			return method.Fail($"[{nameof(HandlerJsonFormat)}] Cannot Add a new request to EntryDelegates.Channel");
 
@@ -164,7 +162,7 @@ public sealed class EntryDelegates : EntryDelegatesBase
 		if (method.Argc != 2)
 			return method.Fail("INCORRECT NUMBER OF ARGUMENTS");
 
-		HandlerContext context = new(MethodType.Request, args[0], args[1]);
+		HandlerContext context = new(MethodType.SendMessage, args[0], args[1]);
 		if (!DiscordWorker.TryAddTask(context))
 			return method.Fail($"[{nameof(SendMessage)}] Cannot Add a new request to EntryDelegates.Channel");
 

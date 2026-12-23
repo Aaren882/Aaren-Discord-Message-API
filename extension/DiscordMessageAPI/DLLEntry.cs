@@ -35,9 +35,9 @@ public class DllEntry : IRVRuntimeStarter
 				.AddSingleton<HostedServiceHandler>()
 
 				//- Scoped Services
-				.AddKeyedScoped<DiscordMethod, JsonDiscordMethod>(DiscordMethod.MethodType.Json)
-				.AddKeyedScoped<DiscordMethod, JsonFormatDiscordMethod>(DiscordMethod.MethodType.JsonFormat)
-				.AddKeyedScoped<DiscordMethod, RequestDiscordMethod>(DiscordMethod.MethodType.Request)
+				.AddKeyedScoped<IDiscordMethod, JsonDiscordMethod>(MethodType.SendJson)
+				.AddKeyedScoped<IDiscordMethod, JsonFormatDiscordMethod>(MethodType.SendJsonFormat)
+				.AddKeyedScoped<IDiscordMethod, RequestDiscordMethod>(MethodType.SendMessage)
 
 				.AddSingleton<DiscordWorker>()
 				.AddHostedService<DiscordWorker>(sp =>
