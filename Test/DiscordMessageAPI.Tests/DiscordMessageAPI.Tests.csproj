@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <LocalTestingDirectory>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/.local'))</LocalTestingDirectory>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>ProjectFullPath</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <content Condition="$([System.IO.Path]::Exists('$(LocalTestingDirectory)/webhooks.json'))" Include="$(LocalTestingDirectory)/webhooks.json" CopyToOutputDirectory="always">
+      <Link>Discord_Message_API/webhooks.json</Link>
+    </content>
+  </ItemGroup>
+
+  <Target Name="PrintBuildDetails" BeforeTargets="BeforeBuild">
+    <Message Importance="high" Text="====================================================" />
+    <Message Importance="high" Text="[Testing Directory] Directory: $(LocalTestingDirectory)" />
+    <Message Importance="high" Text="====================================================" />
+  </Target>
+
+  <ItemGroup>
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+  </ItemGroup>
+</Project>
