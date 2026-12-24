@@ -47,6 +47,7 @@ public sealed class EntryDelegates : EntryDelegatesBase
 		if (ExtensionWebhookInit)
 			Logger.LogWarning("Trying to re-invoke \"Init_Player\".");
 
+		ExtensionWebhookInit = true;
 		InitTime = args[0]; //- From Server
 		Logger.LogDebug("InitTime => \"{InitTime}\"", InitTime);
 
