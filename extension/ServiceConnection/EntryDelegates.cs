@@ -1,9 +1,9 @@
 using System.Text.Json;
 using ArmaExtension.NET.RV;
 using Components.Entity;
-using DiscordMessageAPIService.Service;
 using ExtensionComponents.Background;
 using ExtensionComponents.Entity;
+using ExtensionComponents.Services;
 using ExtensionComponents.Tools;
 using Microsoft.Extensions.Logging;
 using ServiceConnection.WebService;

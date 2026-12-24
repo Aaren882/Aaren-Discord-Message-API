@@ -8,11 +8,14 @@ using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
 using System.Security.Cryptography;
 using DiscordMessageAPI.ServiceConnection.WebService;
+using ExtensionComponents.Services;
+using Components.Entity;
 
 namespace DiscordMessageAPI.Discord;
 
 public class DiscordWorker(
 	ILogger<DiscordWorker> logger,
+	RVCallbackRegistry callbackRegistry,
 	IServiceScopeFactory scopeFactory
 ) : BackgroundService
 {
@@ -36,17 +39,28 @@ public class DiscordWorker(
 
 		await foreach (var item in channel.Reader.ReadAllAsync(stoppingToken))
 		{
+			Exception? exception = null;
+			HttpResponseMessage? response = null;
 			try
 			{
 				var method = asyncServiceScope
 					.ServiceProvider
 					.GetRequiredKeyedService<IDiscordMethod>(item.MethodType);
 
-				await InternalExecute(item, method, stoppingToken);
+				response = await SendRequest(item, method, stoppingToken);
 			}
 			catch (Exception ex)
 			{
+				exception = ex;
 				logger.LogError(ex, "FATAL - Async Task Exception: ");
+			}
+			finally
+			{
+				if (response != null)
+				{
+					Arma3PayloadCallBack callBack = new(item.MethodType.ToString(), $"[{(int)response.StatusCode}]");
+					callbackRegistry.Callback(callBack, DllEntry.AssemblyName);
+				}
 			}
 		}
 	}
@@ -59,16 +73,17 @@ public class DiscordWorker(
 		) ?? throw new InvalidOperationException("The \"DiscordMessageHeader\" payload could not be deserialized.");
 	}
 
-	private Task InternalExecute(HandlerContext handlerContext, IDiscordMethod discordMethod, CancellationToken ct = default)
+	/* private Task<HttpResponseMessage> InternalExecute(HandlerContext handlerContext, IDiscordMethod discordMethod, CancellationToken ct = default)
 	{
 		var ctx = discordMethod.GetContext(handlerContext.Header, handlerContext.Content);
 		logger.LogInformation("Starting execution for handler type \"{Type}\" with message content: \"{Message}\"", handlerContext.MethodType, ctx.Message);
 		return SendRequest(ctx, ct);
-	}
+	} */
 
-	private async Task SendRequest(DiscordContext discordContext, CancellationToken ct = default)
+	private async Task<HttpResponseMessage> SendRequest(HandlerContext handlerContext, IDiscordMethod discordMethod, CancellationToken ct = default)
 	{
-		var (HandlerPayload, messageContent) = discordContext;
+		var (HandlerPayload, messageContent) = discordMethod.GetContext(handlerContext.Header, handlerContext.Content);
+		// var (HandlerPayload, messageContent) = discordContext;
 
 		// Discord 2000 character limit
 		var content = messageContent.Content;
@@ -114,7 +129,7 @@ public class DiscordWorker(
 				package.Add(new StreamContent(fileStream), "file", filePath);
 			}
 
-			await DiscordMsg(HandlerPayload, package, ct);
+			return await DiscordMsg(HandlerPayload, package, ct);
 		}
 		finally
 		{
@@ -122,7 +137,7 @@ public class DiscordWorker(
 		}
 	}
 
-	private async Task DiscordMsg(DiscordMessageHeader handlerPayload, MultipartFormDataContent package, CancellationToken ct = default)
+	private async Task<HttpResponseMessage> DiscordMsg(DiscordMessageHeader handlerPayload, MultipartFormDataContent package, CancellationToken ct = default)
 	{
 		logger.LogDebug("DiscordMsg => \"handlerPayload\": {data}", handlerPayload);
 		logger.LogDebug("DiscordMsg => \"package\": {data}", package);
@@ -130,20 +145,24 @@ public class DiscordWorker(
 		try
 		{
 			var url = Util.DecryptString(handlerPayload.Url);
-			_ = (handlerPayload!) switch
+			var response = (handlerPayload!) switch
 			{
 				//- Http(s) (Patch) request for Editing Message 
 				{ HandlerType: 1 } => await APIRequest.PatchRequest($"https://discord.com/api/webhooks/{url}/messages/{handlerPayload.MessageID}", package, null, ct),
 				_ => await APIRequest.PostRequest($"https://discord.com/api/webhooks/{url}", package, null, ct)
 			};
+
+			return response;
 		}
 		catch (CryptographicException ex)
 		{
 			logger.LogError(ex, "ERROR: Cannot Send Message due to: ");
+			throw;
 		}
 		catch (Exception)
 		{
-			logger.LogError(null, "ERROR: Cannot Send Message.");
+			logger.LogError("ERROR: Cannot Send Message.");
+			throw;
 		}
 	}
 

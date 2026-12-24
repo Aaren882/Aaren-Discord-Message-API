@@ -3,7 +3,7 @@ using ArmaExtension.NET.RV;
 using ArmaExtension.NET.Service;
 using Components.Entity;
 
-namespace DiscordMessageAPIService.Service;
+namespace ExtensionComponents.Services;
 
 public class RVCallbackRegistry : IRVCallbackRegistry
 {
@@ -19,9 +19,9 @@ public class RVCallbackRegistry : IRVCallbackRegistry
 		if (CallbackRegister is null) return -1;
 		return CallbackRegister(name, function, data);
 	}
-	public int Callback(Arma3Payload payloadCallBack)
+	public int Callback(Arma3Payload payloadCallBack, string customName = "DISCORD_API")
 	{
 		var data = payloadCallBack.ToJsonString();
-		return Callback("DISCORD_API", ((int)payloadCallBack.Type).ToString(), data);
+		return Callback(customName, ((int)payloadCallBack.Type).ToString(), data);
 	}
 }
