@@ -22,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <content Condition="$([System.IO.Path]::Exists('$(LocalTestingDirectory)/webhooks.json'))" Include="$(LocalTestingDirectory)/webhooks.json" CopyToOutputDirectory="always">
+    <content Condition="$([System.IO.Path]::Exists('$(LocalTestingDirectory)/webhooks.json'))" Include="$(LocalTestingDirectory)/webhooks.json" CopyToOutputDirectory="PreserveNewest">
       <Link>Discord_Message_API/webhooks.json</Link>
     </content>
   </ItemGroup>
