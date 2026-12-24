@@ -140,34 +140,40 @@ public class RVExtensionsTests : IDisposable
 			Assert.True(msgCode == 0, msgOutput);
 
 			//-- Callback
-			JsonNode? expectAnswer = null;
-			JsonNode? responseAnswer = null;
-			for (int i = 0; i < 5; i++)
+			JsonNode? expectAnswer = await GetRVCallbackData();
+			JsonNode? responseAnswer = JsonNode.Parse(
+			$$"""
 			{
-				await Task.Delay(TimeSpan.FromSeconds(i ^ 2));
-
-				var callbacks = ExtensionHost.callbacks;
-				if (callbacks.Count == 0) continue;
-
-				var callbackMessage = callbacks[0];
-				expectAnswer = JsonNode.Parse(callbackMessage.Data);
-				responseAnswer = JsonNode.Parse(
-				$$"""
-				{
-					"type":3,
-					"Function":"SendMessage",
-					"Data":"[{{HttpStatusCode.NoContent}}]"
-				}
-				""");
-				break;
+				"type":3,
+				"Function":"SendMessage",
+				"Data":"[{{HttpStatusCode.NoContent}}]"
 			}
+			""");
+
 			//- Check callback
 			Assert.Equal(
-				responseAnswer?.ToJsonString(),
-				expectAnswer?.ToJsonString()
+				expectAnswer?.ToJsonString(),
+				responseAnswer?.ToJsonString()
 			);
 		}
-    }
+	}
+
+	private static async Task<JsonNode?> GetRVCallbackData()
+	{
+		JsonNode? expectAnswer = null;
+		for (int i = 0; i < 5; i++)
+		{
+			await Task.Delay(TimeSpan.FromSeconds(i ^ 2));
+
+			var callbacks = ExtensionHost.callbacks;
+			if (callbacks.Count == 0) continue;
+
+			var callbackMessage = callbacks.Dequeue();
+			expectAnswer = JsonNode.Parse(callbackMessage.Data);
+			break;
+		}
+		return expectAnswer;
+	}
 
     public void Dispose() => _arma.Dispose();
 }

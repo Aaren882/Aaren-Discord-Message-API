@@ -92,7 +92,7 @@ public sealed unsafe class ExtensionHost : IDisposable
         }
     }
 
-    public static readonly List<ArmaCallbackMessage> callbacks = [];
+    public static readonly Queue<ArmaCallbackMessage> callbacks = [];
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int MockArmaCallback(byte* name, byte* function, byte* data)
@@ -100,7 +100,7 @@ public sealed unsafe class ExtensionHost : IDisposable
         var nameStr = Marshal.PtrToStringUTF8((nint)name) ?? "";
         var functionStr = Marshal.PtrToStringUTF8((nint)function) ?? "";
         var dataStr = Marshal.PtrToStringUTF8((nint)data) ?? "";
-        callbacks.Add(new(nameStr, functionStr, dataStr));
+        callbacks.Enqueue(new(nameStr, functionStr, dataStr));
 
         return 0; // Arma 3 returns 0 when callback queue accepts the message
     }
