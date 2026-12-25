@@ -45,10 +45,6 @@ jobs:
     - name: Publish Native AOT Binary
       shell: bash
       run: |
-        # for f in *.so; do
-        #   install -Dv "$f" "${{ env.Build_Dist }}/extension/${{ matrix.RID }}/$f"
-        # done
-
         dotnet publish extension/DiscordMessageAPI/DiscordMessageAPI.csproj -c Release -r ${{ matrix.RID }} \
           -p:PublishDir=${{ env.Build_Dist }}/extension/${{ matrix.RID }} \
           --self-contained
@@ -56,11 +52,6 @@ jobs:
         dotnet publish extension/DiscordMessageAPIService/DiscordMessageAPIService.csproj -c Release -r ${{ matrix.RID }} \
           -p:PublishDir=${{ env.Build_Dist }}/extension/${{ matrix.RID }} \
           --self-contained
-
-        for f in ${{ env.Build_Dist }}/extension/${{ matrix.RID }}/*.so; do
-          echo "==================== Copying $f ===================="
-          cp "$f" . -v -f
-        done
 
         dotnet publish extension/Arma3WebService/Arma3WebService.csproj --self-contained \
           -c Release \
@@ -70,6 +61,22 @@ jobs:
           -p:PublishReadyToRunComposite=false \
           -p:PublishSingleFile=true \
           -p:TieredCompilation=true
+    
+    # Copy service extension
+    - name: Copy Service Extension to Addon Directory
+      shell: bash
+      run: |
+        # Loop through every directory (RID) inside
+        for rid_dir in ${{ env.Build_Dist }}/extension/*/; do
+
+          # Remove the trailing slash to get the clean RID name (e.g., "linux-x64")
+          rid="${rid_dir%/}"
+          rid="${rid##*/}"
+          echo "Copying RID: $rid"
+
+          # Find and Force Copy ".dll" OR ".so" to cwd
+          find "$rid_dir" -type f \( -name "*.dll" -o -name "*.so" \) -exec cp -f -v -n {} . \;
+        done
 
     - name: Run Unit Test
       shell: bash
