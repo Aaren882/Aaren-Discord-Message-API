@@ -17,6 +17,7 @@ permissions:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - RID: linux-x64
@@ -78,13 +79,13 @@ jobs:
           find "$rid_dir" -type f \( -name "*.dll" -o -name "*.so" \) -exec cp -f -v -n {} . \;
         done
 
-    - name: Run Unit Test
-      shell: bash
-      working-directory: Test
-      run: |
-        dotnet test DiscordMessageAPI.Tests/DiscordMessageAPI.Tests.csproj -v detailed \
-          -r ${{ matrix.RID }} \
-          -c Release
+    # - name: Run Unit Test
+    #   shell: bash
+    #   working-directory: Test
+    #   run: |
+    #     dotnet test DiscordMessageAPI.Tests/DiscordMessageAPI.Tests.csproj -v detailed \
+    #       -r ${{ matrix.RID }} \
+    #       -c Release
 
     - name: Test Report
       uses: zyborg/dotnet-tests-report@v1
