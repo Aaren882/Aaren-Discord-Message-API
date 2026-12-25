@@ -2,7 +2,6 @@ using ArmaExtension.NET;
 using ArmaExtension.NET.RV;
 using Components.Entity;
 using DiscordMessageAPIService.Service;
-using ExtensionComponents;
 using ExtensionComponents.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

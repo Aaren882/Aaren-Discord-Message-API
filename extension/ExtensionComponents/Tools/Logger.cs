@@ -10,15 +10,12 @@ public static class LoggerBase
 	private static readonly string ExtFilePath = Util.AssemblyPath!;
 	private static readonly string LogFilePath = Path.Combine(ExtFilePath, "logs");
 	private static string? LogFileName;
-	// private static ILogger? SystemLogger;
 	public static void SetupFileLogger(this ServiceCollection services, string LogName = "")
 	{
 		LogFileName = Path.Combine(
 			LogFilePath,
 			$"{LogName}_{DateTime.Now:yyyy-MM-dd.HH-mm-ss}.log"
 		);
-
-		// SystemLogger = LoggerFactory.Create(builder => builder.UseDefaultFileLogger()).CreateLogger("SYSTEM");
 
 		services.AddLogging(Builder =>
 		{
@@ -30,7 +27,7 @@ public static class LoggerBase
 	public static ILoggingBuilder UseDefaultFileLogger(this ILoggingBuilder Builder)
 	{
 #if DEBUG
-		Builder.SetMinimumLevel(LogLevel.Trace);
+		Builder.SetMinimumLevel(LogLevel.Information);
 #else
 		Builder.SetMinimumLevel(LogLevel.Debug);
 #endif
@@ -49,21 +46,6 @@ public static class LoggerBase
 
 		return Builder;
 	}
-
-/* 	public static void Trace(string Name, string content)
-	{
-#if DEBUG
-		SystemLogger?.LogTrace("({Name}) => {content}", Name, content);
-#endif
-	}
-
-	public static void Log(Exception? e, string s = "")
-	{
-		if (e is null)
-			SystemLogger?.LogInformation("{Log}", s);
-		else
-			SystemLogger?.LogError(e, "{Log}", s);
-	} */
 
 	public static void CleanLogs()
 	{

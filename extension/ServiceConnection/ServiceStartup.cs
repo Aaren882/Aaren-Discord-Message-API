@@ -12,19 +12,6 @@ public class ServiceStartup(
 {
 	public static bool ExtensionInit { get; private set; }
 	internal static DateTime ExtensionInitTime = DateTime.Now;
-	/* private string? _RptFileDirectory = serviceInteractions.GetCurrentRpt();
-	public string RptFileDirectory
-	{
-		get => _RptFileDirectory ?? throw new NullReferenceException($"{nameof(RptFileDirectory)} has not been set.");
-		set => _RptFileDirectory = value;
-	} */
-
-	/* private ServiceInteractions? _ServiceInteractions { get; set; }
-	public ServiceInteractions ServiceInteractions
-	{
-		get => _ServiceInteractions ?? throw new NullReferenceException("ServiceInteractions has not been set.");
-		private set => _ServiceInteractions = value;
-	} */
 
 	public async Task InitializeAsync(string accessName, string profileName)
 	{

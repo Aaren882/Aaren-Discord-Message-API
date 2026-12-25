@@ -73,13 +73,6 @@ public class DiscordWorker(
 		) ?? throw new InvalidOperationException("The \"DiscordMessageHeader\" payload could not be deserialized.");
 	}
 
-	/* private Task<HttpResponseMessage> InternalExecute(HandlerContext handlerContext, IDiscordMethod discordMethod, CancellationToken ct = default)
-	{
-		var ctx = discordMethod.GetContext(handlerContext.Header, handlerContext.Content);
-		logger.LogInformation("Starting execution for handler type \"{Type}\" with message content: \"{Message}\"", handlerContext.MethodType, ctx.Message);
-		return SendRequest(ctx, ct);
-	} */
-
 	private async Task<HttpResponseMessage> SendRequest(HandlerContext handlerContext, IDiscordMethod discordMethod, CancellationToken ct = default)
 	{
 		var (HandlerPayload, messageContent) = discordMethod.GetContext(handlerContext.Header, handlerContext.Content);

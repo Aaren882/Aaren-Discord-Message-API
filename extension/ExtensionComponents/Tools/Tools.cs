@@ -92,10 +92,4 @@ public static class Util
 
 		return hash;
 	}
-
-	/* public static int CallExtensionCallback(this ExtensionCallback extensionCallback, Arma3Payload payload)
-	{
-		var data = payload.ToJsonString();
-		return extensionCallback("DISCORD_API", ((int)payload.Type).ToString(), data);
-	} */
 }
