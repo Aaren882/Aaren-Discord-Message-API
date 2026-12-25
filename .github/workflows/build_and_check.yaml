@@ -9,7 +9,7 @@ on:
 
 env:
   Build_Dist: ${{ github.workspace }}/dist
-  DiscordMessageAPI_Webhooks: ${{ secrets.TESTING_WEBHOOKS }}
+  
 
 permissions:
   contents: write
@@ -64,11 +64,11 @@ jobs:
           -p:TieredCompilation=true
     
     # Copy service extension
-    - name: Copy Service Extension to Addon Directory
+    - name: Copy Extensions to Addon Directory
       shell: bash
       run: |
         # Loop through every directory (RID) inside
-        for rid_dir in ${{ env.Build_Dist }}/extension/*/; do
+        for rid_dir in ${{ env.Build_Dist }}/extension/${{ matrix.RID }}/; do
 
           # Remove the trailing slash to get the clean RID name (e.g., "linux-x64")
           rid="${rid_dir%/}"
@@ -76,19 +76,23 @@ jobs:
           echo "Copying RID: $rid"
 
           # Find and Force Copy ".dll" OR ".so" to cwd
-          find "$rid_dir" -type f \( -name "*.dll" -o -name "*.so" \) -exec cp -f -v -n {} . \;
+          find "$rid_dir" -type f \( -name "*.dll" -o -name "*.so" \) -exec cp -f -v {} . \;
         done
 
-    # - name: Run Unit Test
-    #   shell: bash
-    #   working-directory: Test
-    #   run: |
-    #     dotnet test DiscordMessageAPI.Tests/DiscordMessageAPI.Tests.csproj -v detailed \
-    #       -r ${{ matrix.RID }} \
-    #       -c Release
+    - name: Run Unit Test
+      shell: bash
+      working-directory: Test
+      env:
+        DiscordMessageAPI_Webhooks: ${{ secrets.TESTING_WEBHOOKS }}
+      run: |
+        dotnet test DiscordMessageAPI.Tests/DiscordMessageAPI.Tests.csproj -v detailed \
+          -r ${{ matrix.RID }} \
+          -c Release
 
     - name: Test Report
       uses: zyborg/dotnet-tests-report@v1
+      env:
+        DiscordMessageAPI_Webhooks: ${{ secrets.TESTING_WEBHOOKS }}
       with:
         project_path: Test/DiscordMessageAPI.Tests
         report_name: DiscordMessageAPI v2 Test
