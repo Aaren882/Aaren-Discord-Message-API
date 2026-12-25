@@ -133,7 +133,7 @@ public class DllEntry : IRVRuntimeStarter
 	public static RVResult RVExtensionRegisterCallback(in RVMethod method)
 	{
 		if (!method.HasCallbackPtr)
-			return method.Fail("Callback pointer is null.");
+			return method.Fail("Callback pointer is 0.");
 
 		var callbackRegistry = RVRuntime<DllEntry>
 				.ServiceProvider
