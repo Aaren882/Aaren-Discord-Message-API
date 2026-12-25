@@ -45,7 +45,22 @@ public class RVExtensionsTests : IDisposable
     [Fact]
     public async Task RVExtensionArgs_ParsesArgumentsAndReturnsExpectedResult()
 	{
-		const string webhooksFile = "Discord_Message_API/webhooks.json";
+		//- Initialize Extension
+		_arma.CallVersion();
+
+		const string parentDir = "Discord_Message_API";
+		const string webhooksFile = $"{parentDir}/Webhooks.json";
+
+		//- Create parentDir (Linux)
+		if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && !Directory.Exists(parentDir))
+		{
+			const string runtimeDir = $"/usr/share/dotnet/{parentDir}";
+			if (!Directory.Exists(runtimeDir))
+				Directory.CreateDirectory(runtimeDir);
+
+			Directory.CreateSymbolicLink(parentDir, runtimeDir);
+		}
+
 		//- Create "Webhooks.json" from Env
 		if (!File.Exists(webhooksFile))
 		{
@@ -66,9 +81,6 @@ public class RVExtensionsTests : IDisposable
 		var bytes = File.ReadAllBytes(webhooksFile);
 		var jsonNode = JsonObject.Parse(bytes) ?? throw new JsonException("Failed to parse webhooks.json content.");;
 		var webhooksArray = jsonNode["Webhooks"]?.AsArray();
-
-		//- Initialize Extension
-		_arma.CallVersion();
 
         // Simulates SQF: "discordmessageapiv2" callExtension ["Init_Server", []]
 		var (code, output) = _arma.CallExtensionArgs("Init_Server");
@@ -124,14 +136,14 @@ public class RVExtensionsTests : IDisposable
 		""";
 		foreach (var item in encrypted)
 		{
-			var url = item?.ToJsonString().Trim('\"');
+			var url = item?.ToJsonString();
 			var (msgCode, msgOutput) = _arma
 				.CallExtensionArgs(
 					"SendMessage",
 					$$"""
 					{
 						"MessageID":"",
-						"Url":"{{url}}",
+						"Url":{{url}},
 						"HandlerType":0
 					}
 					""",
@@ -140,15 +152,15 @@ public class RVExtensionsTests : IDisposable
 			Assert.True(msgCode == 0, msgOutput);
 
 			//-- Callback
-			JsonNode? expectAnswer = await GetRVCallbackData();
-			JsonNode? responseAnswer = JsonNode.Parse(
+			JsonNode? expectAnswer = JsonNode.Parse(
 			$$"""
 			{
 				"type":3,
 				"Function":"SendMessage",
-				"Data":"[{{HttpStatusCode.NoContent}}]"
+				"Data":"[{{(int)HttpStatusCode.NoContent}}]"
 			}
 			""");
+			JsonNode? responseAnswer = await GetRVCallbackData();
 
 			//- Check callback
 			Assert.Equal(
