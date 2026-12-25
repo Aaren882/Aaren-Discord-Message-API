@@ -62,39 +62,21 @@ jobs:
           -p:PublishReadyToRunComposite=false \
           -p:PublishSingleFile=true \
           -p:TieredCompilation=true
-    
-    # Copy extension
-    # - name: Copy Extensions to Addon Directory
-    #   shell: bash
-    #   run: |
-    #     # Loop through every directory (RID) inside
-    #     for rid_dir in ${{ env.Build_Dist }}/dist/extension/${{ matrix.RID }}/; do
-
-    #       # Remove the trailing slash to get the clean RID name (e.g., "linux-x64")
-    #       rid="${rid_dir%/}"
-    #       rid="${rid##*/}"
-    #       echo "Copying RID: $rid"
-
-    #       # Find and Force Copy ".dll" OR ".so" to cwd
-    #       find "$rid_dir" -type f \( -name "*.dll" -o -name "*.so" \) -exec cp -f -v {} . \;
-    #     done
 
     - name: Run Unit Test
       shell: bash
-      working-directory: Test
       env:
         DiscordMessageAPI_Webhooks: ${{ secrets.TESTING_WEBHOOKS }}
       run: |
-        dotnet test DiscordMessageAPI.Tests/DiscordMessageAPI.Tests.csproj -v detailed \
+        dotnet test Test/DiscordMessageAPI.Tests/DiscordMessageAPI.Tests.csproj -v detailed \
           -r ${{ matrix.RID }} \
-          -c Release
+          -c Release \
+          --logger "trx;LogFileName=test-results.trx" \
+          --results-directory ./TestResults
 
-    - name: Test Report
-      uses: zyborg/dotnet-tests-report@v1
-      env:
-        DiscordMessageAPI_Webhooks: ${{ secrets.TESTING_WEBHOOKS }}
+    - name: Publish Test Report
+      uses: dorny/test-reporter@v3
       with:
-        project_path: Test/DiscordMessageAPI.Tests
-        report_name: DiscordMessageAPI v2 Test
-        report_title: Test Report
-        github_token: ${{ secrets.GITHUB_TOKEN }}
+        name: DiscordMessageAPI v2 Test
+        reporter: dotnet-trx
+        path: ./TestResults/*.trx
