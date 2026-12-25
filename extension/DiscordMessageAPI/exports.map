@@ -3,6 +3,7 @@
     RVExtensionArgs;
     RVExtensionFeatureFlags;
     RVExtensionVersion;
+    RVExtensionRegisterCallback;
   local:
     *;
 };

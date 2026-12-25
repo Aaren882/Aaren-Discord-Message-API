@@ -67,10 +67,12 @@ public static class LoggerBase
 
 	public static void CleanLogs()
 	{
+		if (!Directory.Exists(LogFilePath))
+			Directory.CreateDirectory(LogFilePath);
+
 		var files = Directory.GetFiles(LogFilePath);
 
 		//- Check how many logs
-		// Trace(nameof(CleanLogs), "Checking how many logs...");
 		if (files.Length < LogLimitCount) return;
 
 		Dictionary<string, DateTime> dict = [];
@@ -86,7 +88,5 @@ public static class LoggerBase
 			var logFile = list[i].Key;
 			File.Delete(logFile);
 		}
-
-		// Trace(nameof(CleanLogs), "Old logs are cleaned out.");
 	}
 }

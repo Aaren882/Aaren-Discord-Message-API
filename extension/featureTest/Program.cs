@@ -3,7 +3,7 @@ using ArmaExtension.NET.RV;
 using Components.Entity;
 using DiscordMessageAPIService.Service;
 using ExtensionComponents;
-using ExtensionComponents.Entity;
+using ExtensionComponents.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ServiceConnection;
@@ -18,7 +18,6 @@ namespace DiscordMessageAPI
 		public void Configure(RVRuntimeBuilder builder)
 		{
 			builder.Services
-				.AddSingleton<ILocalServices, LocalServices>()
 				.AddSingleton<RVCallContextRegistry>()
 				.AddSingleton<RVCallbackRegistry>()
 				.AddConnectionServices()

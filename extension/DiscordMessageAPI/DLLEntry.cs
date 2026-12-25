@@ -15,6 +15,7 @@ public class DllEntry : IRVRuntimeStarter
 {
 	private static Assembly Assembly => typeof(DllEntry).GetTypeInfo().Assembly;
 	private static string InformationalVersion = string.Empty;
+	internal static string AssemblyName = Assembly.GetName().Name!;
 	public string Version
 	{
 		get
@@ -33,6 +34,7 @@ public class DllEntry : IRVRuntimeStarter
 		builder.Services
 				.AddSingleton<EntryDelegatesBase, EntryDelegates>()
 				.AddSingleton<HostedServiceHandler>()
+				.AddSingleton<RVCallbackRegistry>()
 
 				//- Scoped Services
 				.AddKeyedScoped<IDiscordMethod, JsonDiscordMethod>(MethodType.SendJson)
@@ -65,7 +67,9 @@ public class DllEntry : IRVRuntimeStarter
 	[ArmaExport(RVExport.RVExtensionVersion)]
 	public static RVResult RVExtensionVersion(in RVMethod method)
 	{
-		InformationalVersion = RVRuntime<DllEntry>.Version[..(method.OutputSize - 1)];
+		var version = RVRuntime<DllEntry>.Version;
+		int outputSize = Math.Min(version.Length, method.OutputSize);
+		InformationalVersion = version[..(outputSize - 1)];
 
 		//- Start Background Services
 		RVRuntime<DllEntry>
@@ -123,6 +127,19 @@ public class DllEntry : IRVRuntimeStarter
 				.GetRequiredService<EntryDelegatesBase>();
 
 		return entryDelegates.Execute(in method);
+	}
+
+	[ArmaExport(RVExport.RVExtensionRegisterCallback)]
+	public static RVResult RVExtensionRegisterCallback(in RVMethod method)
+	{
+		if (!method.HasCallbackPtr)
+			return method.Fail("Callback pointer is null.");
+
+		var callbackRegistry = RVRuntime<DllEntry>
+				.ServiceProvider
+				.GetRequiredService<RVCallbackRegistry>();
+
+		return callbackRegistry.SetCallBack(method);
 	}
 
 	/* /// <summary>

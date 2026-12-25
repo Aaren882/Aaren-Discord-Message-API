@@ -4,10 +4,10 @@ using System.Net.WebSockets;
 using System.Text.Json;
 using Components.Entity;
 using DiscordMessageAPI.ServiceConnection.WebService;
-using DiscordMessageAPIService.Service;
 using Microsoft.Extensions.Logging;
 using Util = ServiceConnection.Tools.Util;
 using ExtensionUtil = ExtensionComponents.Tools.Util;
+using ExtensionComponents.Services;
 
 namespace ServiceConnection.WebService;
 
