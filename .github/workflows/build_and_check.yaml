@@ -8,7 +8,7 @@ on:
     branches: [master]
 
 env:
-  Build_Dist: ./dist
+  Build_Dist: ../../
   
 
 permissions:
@@ -47,37 +47,37 @@ jobs:
       shell: bash
       run: |
         dotnet publish extension/DiscordMessageAPI/DiscordMessageAPI.csproj -c Release -r ${{ matrix.RID }} \
-          -p:PublishDir=${{ env.Build_Dist }}/extension/${{ matrix.RID }} \
+          -p:PublishDir=${{ env.Build_Dist }} \
           --self-contained
 
         dotnet publish extension/DiscordMessageAPIService/DiscordMessageAPIService.csproj -c Release -r ${{ matrix.RID }} \
-          -p:PublishDir=${{ env.Build_Dist }}/extension/${{ matrix.RID }} \
+          -p:PublishDir=${{ env.Build_Dist }} \
           --self-contained
 
         dotnet publish extension/Arma3WebService/Arma3WebService.csproj --self-contained \
           -c Release \
-          -o ${{ env.Build_Dist }}/service/${{ matrix.RID }} \
+          -o ${{ env.Build_Dist }}/dist/service \
           -r ${{ matrix.RID }} \
           -p:PublishReadyToRun=true \
           -p:PublishReadyToRunComposite=false \
           -p:PublishSingleFile=true \
           -p:TieredCompilation=true
     
-    # Copy service extension
-    - name: Copy Extensions to Addon Directory
-      shell: bash
-      run: |
-        # Loop through every directory (RID) inside
-        for rid_dir in ${{ env.Build_Dist }}/extension/${{ matrix.RID }}/; do
+    # Copy extension
+    # - name: Copy Extensions to Addon Directory
+    #   shell: bash
+    #   run: |
+    #     # Loop through every directory (RID) inside
+    #     for rid_dir in ${{ env.Build_Dist }}/dist/extension/${{ matrix.RID }}/; do
 
-          # Remove the trailing slash to get the clean RID name (e.g., "linux-x64")
-          rid="${rid_dir%/}"
-          rid="${rid##*/}"
-          echo "Copying RID: $rid"
+    #       # Remove the trailing slash to get the clean RID name (e.g., "linux-x64")
+    #       rid="${rid_dir%/}"
+    #       rid="${rid##*/}"
+    #       echo "Copying RID: $rid"
 
-          # Find and Force Copy ".dll" OR ".so" to cwd
-          find "$rid_dir" -type f \( -name "*.dll" -o -name "*.so" \) -exec cp -f -v {} . \;
-        done
+    #       # Find and Force Copy ".dll" OR ".so" to cwd
+    #       find "$rid_dir" -type f \( -name "*.dll" -o -name "*.so" \) -exec cp -f -v {} . \;
+    #     done
 
     - name: Run Unit Test
       shell: bash
