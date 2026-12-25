@@ -1,0 +1,88 @@
+name: Build and Check
+
+on:
+  workflow_dispatch:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+    branches: [master]
+
+env:
+  Build_Dist: ${{ github.workspace }}/dist
+  DiscordMessageAPI_Webhooks: ${{ secrets.TESTING_WEBHOOKS }}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - RID: linux-x64
+            os: ubuntu-latest
+          - RID: win-x64
+            os: windows-latest
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+    - name: Checkout Source Code
+      uses: actions/checkout@v7
+
+    - name: Setup .NET SDK
+      uses: actions/setup-dotnet@v6.1.0
+      with:
+        dotnet-version: '10.0.x'
+
+    # Ubuntu runners already have clang and zlib, but this ensures they exist
+    - name: Install Prerequisites
+      if: ${{ matrix.os == 'ubuntu-latest' }} 
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y clang zlib1g-dev libicu-dev lld
+
+    - name: Publish Native AOT Binary
+      shell: bash
+      run: |
+        # for f in *.so; do
+        #   install -Dv "$f" "${{ env.Build_Dist }}/extension/${{ matrix.RID }}/$f"
+        # done
+
+        dotnet publish extension/DiscordMessageAPI/DiscordMessageAPI.csproj -c Release -r ${{ matrix.RID }} \
+          -p:PublishDir=${{ env.Build_Dist }}/extension/${{ matrix.RID }} \
+          --self-contained
+
+        dotnet publish extension/DiscordMessageAPIService/DiscordMessageAPIService.csproj -c Release -r ${{ matrix.RID }} \
+          -p:PublishDir=${{ env.Build_Dist }}/extension/${{ matrix.RID }} \
+          --self-contained
+
+        for f in ${{ env.Build_Dist }}/extension/${{ matrix.RID }}/*.so; do
+          echo "==================== Copying $f ===================="
+          cp "$f" . -v -f
+        done
+
+        dotnet publish extension/Arma3WebService/Arma3WebService.csproj --self-contained \
+          -c Release \
+          -o ${{ env.Build_Dist }}/service/${{ matrix.RID }} \
+          -r ${{ matrix.RID }} \
+          -p:PublishReadyToRun=true \
+          -p:PublishReadyToRunComposite=false \
+          -p:PublishSingleFile=true \
+          -p:TieredCompilation=true
+
+    - name: Run Unit Test
+      shell: bash
+      working-directory: Test
+      run: |
+        dotnet test DiscordMessageAPI.Tests/DiscordMessageAPI.Tests.csproj -v detailed \
+          -r ${{ matrix.RID }} \
+          -c Release
+
+    - name: Test Report
+      uses: zyborg/dotnet-tests-report@v1
+      with:
+        project_path: Test/DiscordMessageAPI.Tests
+        report_name: DiscordMessageAPI v2 Test
+        report_title: Test Report
+        github_token: ${{ secrets.GITHUB_TOKEN }}
