@@ -22,7 +22,7 @@ public sealed class WebsocketServer(
 	public record BinaryPayload(WebsocketServer Connection, Arma3Payload Payload);
 	protected override ILogger<IWebsocketWorker> Logger => logger;
 	public required WebsocketContextEntity websocketContext;
-	public override void PostReceived(in Stream assembledStream, WebSocketMessageType messageType)
+	public override async ValueTask PostReceived(Stream assembledStream, WebSocketMessageType messageType)
 	{
 		try
 		{
@@ -37,14 +37,14 @@ public sealed class WebsocketServer(
 				Arma3PayloadJsonSerializerContext.Default.Arma3Payload
 			)!;
 
-			var enqueued = (messageType) switch
+			var enqueueTask = (messageType) switch
 			{
-				WebSocketMessageType.Text => arma3ActionManager.TryEnqueueAction(this, payload),
-				WebSocketMessageType.Binary => binaryPayloadBroker.TryEnqueueAction(this, payload),
+				WebSocketMessageType.Text => arma3ActionManager.EnqueueActionAsync(this, payload),
+				WebSocketMessageType.Binary => binaryPayloadBroker.EnqueueActionAsync(this, payload),
 				_ => throw new NotSupportedException($"Unsupported WebSocketMessageType: {messageType}")
 			};
-			if (!enqueued)
-				throw new InvalidOperationException($"Enqueue failed on {websocketContext.GetIdentity()}: \"{payload}\"");
+
+			await enqueueTask;
 		}
 		catch (Exception ex) when (ex is InvalidOperationException || ex is NotSupportedException)
 		{

@@ -1,32 +1,45 @@
 using System.Net.WebSockets;
 using System.Threading.Channels;
 using Components.Entity;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using static ServiceConnection.ServiceStartup;
+using ServiceConnection.WebService;
 
-namespace ServiceConnection.WebService;
+namespace ServiceConnection.Background;
 
-public sealed class ServiceRequestHandler
+public class ServiceRequestHandler(
+	ILogger<ServiceRequestHandler> logger,
+	IServiceProvider serviceProvider
+) : BackgroundService
 {
-	private static readonly Channel<Arma3PayloadServiceRequest> channel = Channel.CreateUnbounded<Arma3PayloadServiceRequest>();
-	private readonly ILogger logger;
-	public ServiceRequestHandler(ILogger<ServiceRequestHandler> logger)
+	private readonly Channel<Arma3PayloadServiceRequest> channel = Channel.CreateBounded<Arma3PayloadServiceRequest>(
+		new BoundedChannelOptions(100)
+		{
+			SingleReader = true,
+			SingleWriter = true,
+			FullMode = BoundedChannelFullMode.Wait
+		}
+	);
+	private ServiceInteractions ServiceInteractions => serviceProvider.GetRequiredService<ServiceInteractions>();
+
+	internal ValueTask AddRequestAsync(Arma3PayloadServiceRequest request)
 	{
-		this.logger = logger;
-		Task.Run(() => BackgroundAsync());
+		ArgumentNullException.ThrowIfNull(ServiceInteractions);
+		return channel.Writer.WriteAsync(request);
 	}
 	internal bool TryAddRequest(Arma3PayloadServiceRequest request)
 	{
-		ArgumentNullException.ThrowIfNull(ServiceStartup.ServiceInteractions);
+		ArgumentNullException.ThrowIfNull(ServiceInteractions);
 		return channel.Writer.TryWrite(request);
 	}
 
 	private async ValueTask GetRespond(Arma3PayloadServiceRequest request)
 	{
-		var serviceInteractions = ServiceStartup.ServiceInteractions;
-		ArgumentNullException.ThrowIfNull(serviceInteractions);
-		ArgumentNullException.ThrowIfNull(RptFileDirectory);
-		FileInfo RPTFileInfo = new(RptFileDirectory);
+		var RptDir = ServiceInteractions.RPTFile;
+		ArgumentNullException.ThrowIfNull(RptDir);
+
+		FileInfo RPTFileInfo = new(RptDir);
 
 		//- which action should do
 		Func<ValueTask>? task = null;
@@ -40,7 +53,7 @@ public sealed class ServiceRequestHandler
 					RPTFileInfo.CreationTime
 				);
 				request = request with { Payload = RptLineMetaData };
-				task = () => serviceInteractions.WsClient.SendRptLinesAsync(serviceInteractions!.AccessName, RptFileDirectory, RptLineMetaData, 50);
+				task = () => ServiceInteractions.WsClient.SendRptLinesAsync(ServiceInteractions!.AccessName, RptDir, RptLineMetaData, 50);
 				break;
 			case 2: //- RequestRpt
 
@@ -53,7 +66,7 @@ public sealed class ServiceRequestHandler
 				);
 
 				request = request with { Payload = BinaryMetaData };
-				task = () => serviceInteractions.WsClient.SendBinaryAsync(serviceInteractions!.AccessName, RptFileDirectory, BinaryMetaData);
+				task = () => ServiceInteractions.WsClient.SendBinaryAsync(ServiceInteractions!.AccessName, RptDir, BinaryMetaData);
 				break;
 			default:
 				throw new ArgumentOutOfRangeException(nameof(request), $"Unsupported Request: {request}");
@@ -64,13 +77,14 @@ public sealed class ServiceRequestHandler
 
 		//- Send MetaData
 		var payload = request.ToJsonBytes();
-		await serviceInteractions.WsClient.SendAsync(payload, WebSocketMessageType.Text, true);
+		await ServiceInteractions.WsClient.SendAsync(payload, WebSocketMessageType.Text, true);
 		await task.Invoke();
 	}
-	private async Task BackgroundAsync()
+
+	protected override async Task ExecuteAsync(CancellationToken stoppingToken)
 	{
 		logger.LogInformation("{Service} service started. HashCode : {HashCode}, Thread : {ThreadID}", nameof(ServiceRequestHandler), channel.GetHashCode(), Environment.CurrentManagedThreadId);
-		await foreach (var request in channel.Reader.ReadAllAsync())
+		await foreach (var request in channel.Reader.ReadAllAsync(stoppingToken))
 		{
 			try
 			{

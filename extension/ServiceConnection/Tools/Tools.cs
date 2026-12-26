@@ -45,23 +45,4 @@ public static class Util
 
 		return fileInfo?.FullName ?? throw new NullReferenceException($"No file exist in : {path}");
 	}
-	public static string GetCurrentRpt()
-	{
-		if (ServiceInteractions == null)
-			throw new NullReferenceException($"It seems \"{nameof(ServiceInteractions)}\" didn't get initiated correctly.");
-
-		var path = ServiceInteractions.RPTFileDirectory;
-
-		var dateTimeOffset = ExtensionInitTime;
-
-		Tracer(nameof(GetCurrentRpt), $"RPTFileDirectory : {path}, StartTimeOffset : {dateTimeOffset:F}");
-
-		var fileInfo = GetDirectoryFiles(path)
-			.Where(
-				x => x.Extension == ".rpt" && ExtensionInitTime > x.CreationTime
-			)
-			.MaxBy(x => x.CreationTime);
-
-		return fileInfo?.FullName ?? throw new NullReferenceException($"No file exist in : {path}");
-	}
 }

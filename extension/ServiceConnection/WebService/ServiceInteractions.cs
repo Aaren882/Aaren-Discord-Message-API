@@ -4,9 +4,10 @@ using System.Net.WebSockets;
 using System.Text.Json;
 using Components.Entity;
 using DiscordMessageAPI.ServiceConnection.WebService;
-using ExtensionComponents.Tools;
 using Microsoft.Extensions.Logging;
-using static ExtensionComponents.ExtensionStartup;
+using Util = ServiceConnection.Tools.Util;
+using ExtensionUtil = ExtensionComponents.Tools.Util;
+using ExtensionComponents.Services;
 
 namespace ServiceConnection.WebService;
 
@@ -16,6 +17,7 @@ public sealed class ServiceInteractions
 	private const string Secret = "secret.json";
 	private readonly ILogger<ServiceInteractions> Logger;
 	public readonly WebsocketClient WsClient;
+	private readonly RVCallbackRegistry CallbackRegistry;
 	private Arma3ServiceSecret? _ServiceSecret { get; set; }
 	private Arma3ServiceSecret ServiceSecret
 	{
@@ -29,7 +31,7 @@ public sealed class ServiceInteractions
 
 	internal string AccessName { get; private set; } = "";
 
-	public event Action<ProfileConfiguration, IdentityRolesReturnPayload> ServiceAccessResult = (configuration, authTokenPayload) =>
+	public event Action<RVCallbackRegistry, ProfileConfiguration, IdentityRolesReturnPayload> ServiceAccessResult = (callbackRegistry, configuration, authTokenPayload) =>
 	{
 		var returnPayloadString = JsonSerializer.Serialize(
 			authTokenPayload,
@@ -45,7 +47,7 @@ public sealed class ServiceInteractions
 			}
 			"""
 		);
-		Callback.CallExtensionCallback(serviceAccessResult);
+		callbackRegistry.Callback(serviceAccessResult);
 
 		var configString = JsonSerializer.Serialize(
 			configuration,
@@ -56,29 +58,38 @@ public sealed class ServiceInteractions
 			Function: "ProfileUpdated",
 			Data: configString
 		);
-		Callback.CallExtensionCallback(profileUpdated);
+		callbackRegistry.Callback(profileUpdated);
 	};
 
-	private string? _RPTFileDirectory { get; set; }
+	public string? RPTFile;
+	private string? _RPTFileDirectory;
 	public string RPTFileDirectory
 	{
 		get => _RPTFileDirectory ?? DefaultRPTFileDirectory;
-		internal set => _RPTFileDirectory = value;
+		set => _RPTFileDirectory = value;
 	}
+
 	public string DefaultRPTFileDirectory
 	{
 		get => ServiceSecret.RPT_Directory
 			?? throw new DirectoryNotFoundException("The \"RPTDirectory\" path was not initialized or found correctly.");
 	}
 
-	public ServiceInteractions(ILogger<ServiceInteractions> logger, WebsocketClient websocket)
+	public ServiceInteractions(
+		ILogger<ServiceInteractions> logger,
+		WebsocketClient websocket,
+		RVCallbackRegistry callbackRegistry
+	)
 	{
 		Logger = logger;
+		CallbackRegistry = callbackRegistry;
 
 		//- Try to parse secret
 		try
 		{
 			ServiceSecret = GetServiceSecret();
+			RPTFile = GetCurrentRpt(); //- Set RPT directory
+			logger.LogInformation("Registered RPT File : {Directory}", RPTFile);
 		}
 		catch (FileNotFoundException ex)
 		{
@@ -96,7 +107,7 @@ public sealed class ServiceInteractions
 				Function: "ConnectionChanged",
 				Data: "[true]"
 			);
-			Callback.CallExtensionCallback(callBack);
+			CallbackRegistry.Callback(callBack);
 		};
 		WsClient.Disconnected += () =>
 		{
@@ -104,12 +115,12 @@ public sealed class ServiceInteractions
 				Function: "ConnectionChanged",
 				Data: "[false]"
 			);
-			Callback.CallExtensionCallback(callBack);
+			CallbackRegistry.Callback(callBack);
 		};
 		WsClient.MessageReceived += (message) =>
 		{
 			// Tracer("MessageReceived (message)", message.ToString());
-			Callback.CallExtensionCallback(message);
+			CallbackRegistry.Callback(message);
 		};
 	}
 
@@ -173,8 +184,8 @@ public sealed class ServiceInteractions
 	{
 		Logger.LogInformation("Sending profileConfig.");
 
-		var fileList = configuration.GetTemplateFileList(Util.AssemblyPath);
-		var payloadBinaries = configuration.ToPayloadBinaryList(Util.AssemblyPath);
+		var fileList = configuration.GetTemplateFileList(ExtensionUtil.AssemblyPath);
+		var payloadBinaries = configuration.ToPayloadBinaryList(ExtensionUtil.AssemblyPath);
 		Arma3PayloadUpdateDB payloadUpdateDB = new(
 			new UpdateAndSaveProfile(payloadBinaries, configuration)
 		);
@@ -321,7 +332,7 @@ public sealed class ServiceInteractions
 			Logger.LogTrace("profileConfig (result) : {profileConfig}", profileConfig);
 
 			//- Established Socket Connection
-			ServiceAccessResult.Invoke(profileConfig, authTokenPayload);
+			ServiceAccessResult.Invoke(CallbackRegistry, profileConfig, authTokenPayload);
 
 			return (profileConfig, authTokenPayload);
 		}
@@ -330,10 +341,10 @@ public sealed class ServiceInteractions
 	}
 	public ProfileConfiguration GetServiceProfile(string profileName)
 	{
-		var filePath = Path.Combine(Util.AssemblyPath, "profiles", profileName + ".json");
+		var filePath = Path.Combine(ExtensionUtil.AssemblyPath, "profiles", profileName + ".json");
 		Logger.LogInformation("Profile \"{Profile}\" file - {Path}", profileName, Path.GetFullPath(filePath));
 
-		var profileString = Util.ParseJson(filePath)
+		var profileString = ExtensionUtil.ParseJson(filePath)
 			?? throw new FileNotFoundException($"Profile file '{filePath}' not found or could not be parsed.");
 
 		Logger.LogTrace("UpdateServiceProfile : {Profile}", profileString);
@@ -345,7 +356,7 @@ public sealed class ServiceInteractions
 		Logger.LogInformation("Profile : {FullProfile}", profileConfiguration);
 
 		//- Add Assembly Prefix
-		string[] clientProfileConfig = profileConfiguration.Configuration.GetTemplateFileList(Util.AssemblyPath);
+		string[] clientProfileConfig = profileConfiguration.Configuration.GetTemplateFileList(ExtensionUtil.AssemblyPath);
 		Logger.LogInformation("clientProfileConfig : Length - {Length}, Configuration - {Config}", clientProfileConfig.Length, profileConfiguration.Configuration);
 
 		profileConfiguration = profileConfiguration with
@@ -358,7 +369,7 @@ public sealed class ServiceInteractions
 	}
 	private Arma3ServiceSecret GetServiceSecret()
 	{
-		var secretString = Util.ParseJson(Secret);
+		var secretString = ExtensionUtil.ParseJson(Secret);
 		var tokenPayload = JsonSerializer.Deserialize(
 			secretString,
 			Arma3PayloadJsonSerializerContext.Default.Arma3ServiceSecret
@@ -366,5 +377,20 @@ public sealed class ServiceInteractions
 
 		Logger.LogTrace("GetServiceSecret : {Secret}", secretString);
 		return tokenPayload;
+	}
+
+	public string GetCurrentRpt()
+	{
+		var dateTimeOffset = ServiceStartup.ExtensionInitTime;
+
+		Logger.LogDebug("[{Method}] RPTFileDirectory : {path}, StartTimeOffset : {dateTimeOffset:F}", nameof(GetCurrentRpt), RPTFileDirectory, dateTimeOffset);
+
+		var fileInfo = Util.GetDirectoryFiles(RPTFileDirectory)
+			.Where(
+				x => x.Extension == ".rpt" && dateTimeOffset > x.CreationTime
+			)
+			.MaxBy(x => x.CreationTime);
+
+		return fileInfo?.FullName ?? throw new FileNotFoundException($"No file exist in : {RPTFileDirectory}");
 	}
 }

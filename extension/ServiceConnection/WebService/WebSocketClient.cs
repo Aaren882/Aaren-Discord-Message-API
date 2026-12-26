@@ -5,6 +5,7 @@ using System.Text.Json;
 using Component.Websocket;
 using Components.Entity;
 using Microsoft.Extensions.Logging;
+using ServiceConnection.Background;
 
 namespace ServiceConnection.WebService;
 
@@ -18,7 +19,7 @@ public sealed class WebsocketClient(
 	public event Action? Connected;
 	public event Action? Disconnected;
 
-	public override void PostReceived(in Stream assembledStream, WebSocketMessageType messageType)
+	public override async ValueTask PostReceived(Stream assembledStream, WebSocketMessageType messageType)
 	{
 		try
 		{
@@ -36,8 +37,7 @@ public sealed class WebsocketClient(
 			//- Processing Requests
 			if (payload is Arma3PayloadServiceRequest request)
 			{
-				if (!serviceRequestHandler.TryAddRequest(request))
-					throw new OverflowException("Service request limit exceeded. Cannot process new requests.");
+				await serviceRequestHandler.AddRequestAsync(request);
 			}
 			MessageReceived?.Invoke(payload);
 		}
@@ -138,22 +138,19 @@ public sealed class WebsocketClient(
 		sw.Stop();
 		Logger.LogInformation("{Function} Execution took: {Milliseconds} ms", nameof(SendRptLinesAsync), sw.ElapsedMilliseconds);
 
-		static async ValueTask<List<string>> GetLastLinesAsync(FileStream stream, int count)
+		static async Task<List<string>> GetLastLinesAsync(FileStream stream, int count)
 		{
 			if (count <= 0) return [];
 			using StreamReader reader = new(stream, Encoding.UTF8);
 			Queue<string> queue = new(count);
 
-			while (!reader.EndOfStream)
+			string? line;
+			while ((line = await reader.ReadLineAsync()) is not null)
 			{
-				var line = await reader.ReadLineAsync();
-
-				if (line is null) continue;
-
 				if (queue.Count == count) queue.Dequeue();
 				queue.Enqueue(line);
 			}
-			return queue.ToList();
+			return [.. queue];
 		}
 	}
 	public async Task StartAsync(string uri, string? authToken)

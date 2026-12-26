@@ -7,6 +7,7 @@ namespace Arma3WebService.Managers;
 
 public interface IArma3ActionManager
 {
+	ValueTask EnqueueActionAsync(WebsocketServer connection, Arma3Payload payload);
 	bool TryEnqueueAction(WebsocketServer connection, Arma3Payload payload);
 }
 
@@ -17,6 +18,11 @@ public sealed class Arma3ActionManager(
 	Channel<ActionPayload> _ActionChannel
 ) : BackgroundService, IArma3ActionManager
 {
+	public ValueTask EnqueueActionAsync(WebsocketServer connection, Arma3Payload payload)
+	{
+		Logger.LogTrace("[Writer] Start writing Channel. Channel Hash: {Hash}", _ActionChannel.GetHashCode());
+		return _ActionChannel.Writer.WriteAsync(new(connection, payload));
+	}
 	public bool TryEnqueueAction(WebsocketServer connection, Arma3Payload payload)
 	{
 		Logger.LogTrace("[Writer] Start writing Channel. Channel Hash: {Hash}", _ActionChannel.GetHashCode());

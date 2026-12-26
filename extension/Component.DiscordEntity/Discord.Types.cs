@@ -4,17 +4,31 @@ namespace Component.DiscordEntity;
 
 public record DiscordMessage
 {
-	public string? Content { get; set; }
-	public bool? Tts { get; set; }
-	public string? Username { get; set; }
-	public string? Avatar_Url { get; set; }
-	public string? File { get; set; }
+	public string Content { get; set; } = "";
+	public string? Username { get; set; } = string.Empty;
+	public bool? Tts { get; set; } = false;
+	public string? Avatar_Url { get; set; } = string.Empty;
+	public string? File { get; set; } = string.Empty;
+
+	public List<EmbedData>? Embeds { get; set; } = [];
+
+	[JsonConstructor]
+	public DiscordMessage() {}
+
+	public DiscordMessage(string[] args)
+	{
+		Content = args[0];
+		Username = args[1];
+		Avatar_Url = args[2];
+		Tts = bool.Parse(args[3]);
+		File = args[4];
+	}
 };
 
 public record EmbedData
 {
-	public string title { get; init; }
-	public string description { get; init; }
+	public string? title { get; init; }
+	public string? description { get; init; }
 
 	private string? _color;
 	public string? color
@@ -41,10 +55,13 @@ public record EmbedData
 	public Types.Image? image { get; init; }
 	public Types.Thumbnail? thumbnail { get; init; }
 	public Types.Footer? footer { get; init; }
-	public List<Types.FieldEmbed>? fields { get; init; }
-	
+	public List<Types.FieldEmbed>? fields { get; init; } = [];
+
 	[JsonConstructor]
-	public EmbedData() : this([], []){ }
+	public EmbedData() { }
+
+	// [JsonConstructor]
+	// public EmbedData() : this([], []){ }
 
 	public EmbedData(List<string> data, List<List<string>> fieldsData)
 	{
@@ -106,12 +123,12 @@ public sealed class Types
 	}
 	public record FieldEmbed
 	{
-		public string name { get; set; }
-		public string value { get; set; }
+		public string name { get; set; } = string.Empty;
+		public string value { get; set; } = string.Empty;
 		public bool inline { get; set; }
-		
+
 		[JsonConstructor]
-		public FieldEmbed(): this([]) { }
+		public FieldEmbed() {}
 
 		public FieldEmbed(List<string> data)
 		{
@@ -124,6 +141,4 @@ public sealed class Types
 	}
 }
 
-public record struct MsgPayload(string Url, int HandlerType, string? MessageID);
-
-
+public record DiscordMessageHeader(string Url, int HandlerType, string? MessageID);

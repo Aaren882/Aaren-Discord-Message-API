@@ -1,51 +1,51 @@
-using System.Text;
+using ArmaExtension.NET;
+using ArmaExtension.NET.RV;
 using Components.Entity;
-using ExtensionComponents;
-using ExtensionComponents.Entity;
-using ExtensionComponents.Tools;
+using DiscordMessageAPIService.Service;
+using ExtensionComponents.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ServiceConnection;
 using ServiceConnection.WebService;
-using JsonSerializer = System.Text.Json.JsonSerializer;
 
 namespace DiscordMessageAPI
 {
-	class Program
+	class Program : IRVRuntimeStarter
 	{
+		public string Version => "Console";
+
+		public void Configure(RVRuntimeBuilder builder)
+		{
+			builder.Services
+				.AddSingleton<RVCallContextRegistry>()
+				.AddSingleton<RVCallbackRegistry>()
+				.AddConnectionServices()
+				.AddLogging(builder =>
+				{
+					builder
+						.AddConsole()
+						// .UseDefaultFileLogger()
+						.SetMinimumLevel(LogLevel.Debug);
+				});
+		}
+
 		static async Task Main(string[] args)
 		{
-			var services = new ServiceCollection();
-			services.AddSingleton<ServiceInteractions>();
-			services.AddSingleton<ServiceRequestHandler>();
-			services.AddSingleton<ILocalServices, LocalServices>();
-			services.AddSingleton<EntryDelegatesBase, EntryDelegates>();
-			services.AddSingleton<WebsocketClient>();
+			var serviceProvider = RVRuntime<Program>.ServiceProvider;
+			// serviceProvider.InitConfiguration();
 
-			services.AddLogging(builder =>
-			{
-				builder
-					.AddConsole()
-					// .UseDefaultFileLogger()
-					.SetMinimumLevel(LogLevel.Trace);
-			});
-
-			await using var serviceProvider = services.BuildServiceProvider();
-
-			serviceProvider.InitConfiguration(
-				LoggerBase.Trace,
-				LoggerBase.Log
-			);
-
+			// var localServices = serviceProvider.GetRequiredService<ILocalServices>();
 			var serviceInteractions = serviceProvider.GetRequiredService<ServiceInteractions>();
+			var serviceStartup = serviceProvider.GetRequiredService<ServiceStartup>();
 
-			await ServiceStartup.InitializeAsync(
+			//- THESE HAVEN'T UPDATED YET -//
+			await serviceStartup.InitializeAsync(
 				"FeatureTest", "default"
 			);
 
 			Arma3PayloadFlatJsonString payload = new(new Dictionary<string, string>
 			{
-				{ "{MISSION_NAME}", "Mission Name" }
+				{ "{MISSION_NAME}", "AAAAAA" }
 			});
 			var message = payload.ToJsonBytes();
 			await serviceInteractions.SendWebSocketMessage(message);
