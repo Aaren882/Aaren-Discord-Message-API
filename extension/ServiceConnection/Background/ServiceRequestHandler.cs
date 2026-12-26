@@ -23,6 +23,11 @@ public class ServiceRequestHandler(
 	);
 	private ServiceInteractions ServiceInteractions => serviceProvider.GetRequiredService<ServiceInteractions>();
 
+	internal ValueTask AddRequestAsync(Arma3PayloadServiceRequest request)
+	{
+		ArgumentNullException.ThrowIfNull(ServiceInteractions);
+		return channel.Writer.WriteAsync(request);
+	}
 	internal bool TryAddRequest(Arma3PayloadServiceRequest request)
 	{
 		ArgumentNullException.ThrowIfNull(ServiceInteractions);

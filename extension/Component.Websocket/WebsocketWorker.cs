@@ -8,8 +8,8 @@ public interface IWebsocketWorker : IDisposable
 {
 	int BufferSize { get; init; }
 	CancellationToken CancellationToken { get; }
-	internal void DoAssemble(in InboundMessage inboundMessage);
-	void PostReceived(in Stream assembledStream, WebSocketMessageType messageType);
+	internal ValueTask DoAssemble(InboundMessage inboundMessage);
+	ValueTask PostReceived(Stream assembledStream, WebSocketMessageType messageType);
 }
 
 public abstract class WebsocketWorker : IWebsocketWorker
@@ -95,13 +95,13 @@ public abstract class WebsocketWorker : IWebsocketWorker
 		}
 		return endOfMessage;
 	}
-	internal virtual void DoAssemble(in InboundMessage inboundMessage)
+	internal virtual async ValueTask DoAssemble(InboundMessage inboundMessage)
 	{
 		if (!TryAssemble(inboundMessage)) return;
 		var (_, messageType, _) = inboundMessage;
 
 		AssembleStream!.Position = 0;
-		PostReceived(this.AssembleStream!, messageType);
+		await PostReceived(this.AssembleStream!, messageType);
 
 		this.AssembleStream = null; //- Clean up written Stream
 	}
@@ -114,14 +114,14 @@ public abstract class WebsocketWorker : IWebsocketWorker
 		};
 	}
 
-	public abstract void PostReceived(in Stream assembledStream, WebSocketMessageType messageType);
+	public abstract ValueTask PostReceived(Stream assembledStream, WebSocketMessageType messageType);
 	protected virtual void PostDisconnect()
 	{
 		AssembleStream = null;
 		WebSocketStateMachine = null;
 	}
 
-	void IWebsocketWorker.DoAssemble(in InboundMessage inboundMessage) => DoAssemble(inboundMessage);
+	ValueTask IWebsocketWorker.DoAssemble(InboundMessage inboundMessage) => DoAssemble(inboundMessage);
 	public virtual void Dispose()
 	{
 		AssembleStream = null;

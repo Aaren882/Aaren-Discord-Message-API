@@ -19,7 +19,7 @@ public sealed class WebsocketClient(
 	public event Action? Connected;
 	public event Action? Disconnected;
 
-	public override void PostReceived(in Stream assembledStream, WebSocketMessageType messageType)
+	public override async ValueTask PostReceived(Stream assembledStream, WebSocketMessageType messageType)
 	{
 		try
 		{
@@ -37,8 +37,7 @@ public sealed class WebsocketClient(
 			//- Processing Requests
 			if (payload is Arma3PayloadServiceRequest request)
 			{
-				if (!serviceRequestHandler.TryAddRequest(request))
-					throw new OverflowException("Service request limit exceeded. Cannot process new requests.");
+				await serviceRequestHandler.AddRequestAsync(request);
 			}
 			MessageReceived?.Invoke(payload);
 		}

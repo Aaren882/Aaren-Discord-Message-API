@@ -102,12 +102,9 @@ public class WebSocketStateMachine : IDisposable
 		try
 		{
 			// Continuously read as long as items are available or the channel isn't completed
-			while (
-				_webSocket?.State == WebSocketState.Open &&
-				await _outBoundChannel.Reader.WaitToReadAsync(ct)
-			)
+			while (_webSocket?.State == WebSocketState.Open)
 			{
-				while (_outBoundChannel.Reader.TryRead(out var message))
+				await foreach (var message in _outBoundChannel.Reader.ReadAllAsync(ct))
 				{
 					var (messageBytes, messageType, endOfMessage) = message;
 					await _webSocket.SendAsync(messageBytes, messageType, endOfMessage, ct);
@@ -150,7 +147,7 @@ public class WebSocketStateMachine : IDisposable
 					break;
 				}
 				var slice = BufferMemory[..result.Count];
-				_websocketWorker.DoAssemble(new(slice, result.MessageType, result.EndOfMessage));
+				await _websocketWorker.DoAssemble(new(slice, result.MessageType, result.EndOfMessage));
 				BufferMemory.Span.Clear(); //- Clear buffer
 			}
 		}
