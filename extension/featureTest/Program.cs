@@ -38,6 +38,11 @@ namespace DiscordMessageAPI
 			var serviceInteractions = serviceProvider.GetRequiredService<ServiceInteractions>();
 			var serviceStartup = serviceProvider.GetRequiredService<ServiceStartup>();
 
+			//- Start All Hosted Services
+			serviceProvider
+				.GetRequiredService<HostedServiceHandler>()
+				.Start();
+
 			//- THESE HAVEN'T UPDATED YET -//
 			await serviceStartup.InitializeAsync(
 				"FeatureTest", "default"

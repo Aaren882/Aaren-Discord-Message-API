@@ -1,64 +1,44 @@
-using System.Net.WebSockets;
-using System.Text;
-using System.Text.Json;
-using Arma3WebService.Broker;
 using Arma3WebService.Entity;
 using Arma3WebService.Factory;
 using Arma3WebService.Models;
 using Component.Websocket;
+using Component.Websocket.Assembler;
 using Components.Entity;
 
 namespace Arma3WebService.Managers;
 
-public sealed class WebsocketServer(
-	ILogger<IWebsocketWorker> logger,
-	IArma3ActionManager arma3ActionManager,
-	BinaryPayloadBroker binaryPayloadBroker,
+public sealed class WebsocketServer
+(
 	IWebSocketService service,
+	ILogger<WebsocketServer> Logger,
+	IServiceProvider serviceProvider,
+	IWebSocketDataAssembler dataAssembler,
+	WebSocketPayloadProcessor payloadProcessor,
 	WebsocketContextEntityFactory wsContextEntityFactory
-) : WebsocketWorker
+) : WebsocketWorker(serviceProvider, dataAssembler, payloadProcessor)
 {
 	public record ActionPayload(WebsocketServer Connection, Arma3Payload Payload);
 	public record BinaryPayload(WebsocketServer Connection, Arma3Payload Payload);
-	protected override ILogger<IWebsocketWorker> Logger => logger;
 	public required WebsocketContextEntity websocketContext;
-	public override async ValueTask PostReceived(Stream assembledStream, WebSocketMessageType messageType)
+
+	public override async ValueTask DoAssemble(InboundMessage inboundMessage)
 	{
-		try
-		{
-			if (assembledStream.Length == 0)
-			{
-				Logger.LogTrace("\"{Identity}\" : Received empty \"{MessageType}\" Message.", websocketContext.GetIdentity(), messageType.ToString());
-				return;
-			}
+		var assembledStream = base.DataAssembler.GetAssembleStream(WebSocketStateMachine?.State ?? OperationalState.Empty);
+		if (!base.DataAssembler.TryAssemble(inboundMessage)) return;
+		var (_, messageType, _) = inboundMessage;
 
-			var payload = JsonSerializer.Deserialize(
-				assembledStream,
-				Arma3PayloadJsonSerializerContext.Default.Arma3Payload
-			)!;
+		if (assembledStream.Length == 0)
+		{
+			Logger.LogTrace("\"{Identity}\" : Received empty \"{MessageType}\" Message.", websocketContext.GetIdentity(), messageType.ToString());
+			return;
+		}
 
-			var enqueueTask = (messageType) switch
-			{
-				WebSocketMessageType.Text => arma3ActionManager.EnqueueActionAsync(this, payload),
-				WebSocketMessageType.Binary => binaryPayloadBroker.EnqueueActionAsync(this, payload),
-				_ => throw new NotSupportedException($"Unsupported WebSocketMessageType: {messageType}")
-			};
+		assembledStream.Position = 0;
+		await payloadProcessor.PostReceived(this, base.DataAssembler.AssembleStream!, messageType);
 
-			await enqueueTask;
-		}
-		catch (Exception ex) when (ex is InvalidOperationException || ex is NotSupportedException)
-		{
-			Logger.LogWarning(ex, "Failed to process message due to invalid operation or unsupported type.");
-		}
-		catch (JsonException e)
-		{
-			Logger.LogWarning(e, "JsonException: ");
-		}
-		catch (Exception e)
-		{
-			Logger.LogError(e, "Fatal Exception: ");
-		}
+		base.DataAssembler.AssembleStream = null; //- Clean up written Stream
 	}
+
 	public async Task StartAsync(HttpContext context, params CancellationToken[] cts)
 	{
 		WebsocketContextEntity contextEntity = wsContextEntityFactory.CreateJsonStringContext(context);
@@ -68,7 +48,7 @@ public sealed class WebsocketServer(
 		var webSocket = await context.WebSockets.AcceptWebSocketAsync(subProtocol: null);
 		websocketContext = contextEntity;
 
-		await StartAsync(webSocket, cts);
+		await base.StartAsync(webSocket, cts);
 		service.RemoveConnection(websocketContext);
 	}
 }

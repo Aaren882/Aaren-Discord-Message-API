@@ -11,6 +11,7 @@ using Arma3WebService.Handler;
 using Arma3WebService.Identities;
 using Arma3WebService.Managers;
 using Arma3WebService.Models;
+using Component.Websocket.Assembler;
 using Components.Entity;
 using Discord;
 using Discord.Interactions;
@@ -97,7 +98,10 @@ namespace Arma3WebService
 			builder.Services.AddSingleton<AdminConsoleManager>();
 
 			//- Websocket Services
-			builder.Services.AddScoped<WebsocketServer>();
+			builder.Services
+				.AddScoped<WebsocketServer>()
+				.AddScoped<WebSocketPayloadProcessor>()
+				.AddScoped<IWebSocketDataAssembler, BackgroundWebSocketDataAssembler>();
 			builder.Services.AddSingleton<DiscordBotRequestHandler>();
 			builder.Services.AddSingleton<IWebSocketService, WebSocketService>();
 			builder.Services.AddSingleton<BinaryStreamManager>();

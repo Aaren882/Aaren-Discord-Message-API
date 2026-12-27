@@ -1,7 +1,6 @@
 using System.Net.WebSockets;
 using System.Threading.Channels;
 using Components.Entity;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ServiceConnection.WebService;
@@ -10,7 +9,7 @@ namespace ServiceConnection.Background;
 
 public class ServiceRequestHandler(
 	ILogger<ServiceRequestHandler> logger,
-	IServiceProvider serviceProvider
+	ServiceInteractions ServiceInteractions
 ) : BackgroundService
 {
 	private readonly Channel<Arma3PayloadServiceRequest> channel = Channel.CreateBounded<Arma3PayloadServiceRequest>(
@@ -21,7 +20,6 @@ public class ServiceRequestHandler(
 			FullMode = BoundedChannelFullMode.Wait
 		}
 	);
-	private ServiceInteractions ServiceInteractions => serviceProvider.GetRequiredService<ServiceInteractions>();
 
 	internal ValueTask AddRequestAsync(Arma3PayloadServiceRequest request)
 	{

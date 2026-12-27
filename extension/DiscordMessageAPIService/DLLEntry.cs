@@ -32,11 +32,8 @@ public class DllEntry : IRVRuntimeStarter
 	public void Configure(RVRuntimeBuilder builder)
 	{
 		builder.Services
-				.AddSingleton<RVCallContextRegistry>()
-				.AddSingleton<RVCallbackRegistry>()
-				.AddSingleton<HostedServiceHandler>()
-				.AddSingleton<DelegatesTaskResolver>()
 				.AddConnectionServices()
+				.AddSingleton<DelegatesTaskResolver>()
 				.AddHostedService<DelegatesTaskResolver>(sp =>
 					sp.GetRequiredService<DelegatesTaskResolver>()
 				);

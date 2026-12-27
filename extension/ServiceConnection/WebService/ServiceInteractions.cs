@@ -8,6 +8,8 @@ using Microsoft.Extensions.Logging;
 using Util = ServiceConnection.Tools.Util;
 using ExtensionUtil = ExtensionComponents.Tools.Util;
 using ExtensionComponents.Services;
+using ServiceConnection.WebSocket;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ServiceConnection.WebService;
 
@@ -16,9 +18,21 @@ public sealed class ServiceInteractions
 {
 	private const string Secret = "secret.json";
 	private readonly ILogger<ServiceInteractions> Logger;
-	public readonly WebsocketClient WsClient;
 	private readonly RVCallbackRegistry CallbackRegistry;
-	private Arma3ServiceSecret? _ServiceSecret { get; set; }
+	private readonly IServiceScopeFactory ScopeFactory;
+	private AsyncServiceScope? ServiceScope;
+	private WebsocketClient? _WsClient;
+	public bool HasConnection => _WsClient?.HasConnection ?? false;
+	public WebsocketClient WsClient
+	{
+		get
+		{
+			if (_WsClient == null) throw new InvalidOperationException("WsClient has not been initialized.");
+			return _WsClient;
+		}
+		set => _WsClient = value;
+	}
+	private Arma3ServiceSecret? _ServiceSecret;
 	private Arma3ServiceSecret ServiceSecret
 	{
 		get => _ServiceSecret ?? throw new InvalidOperationException("ServiceSecret has not been initialized.");
@@ -77,12 +91,13 @@ public sealed class ServiceInteractions
 
 	public ServiceInteractions(
 		ILogger<ServiceInteractions> logger,
-		WebsocketClient websocket,
-		RVCallbackRegistry callbackRegistry
+		RVCallbackRegistry callbackRegistry,
+		IServiceScopeFactory scopeFactory
 	)
 	{
 		Logger = logger;
 		CallbackRegistry = callbackRegistry;
+		ScopeFactory = scopeFactory;
 
 		//- Try to parse secret
 		try
@@ -99,8 +114,22 @@ public sealed class ServiceInteractions
 		{
 			logger.LogError(ex, "Something went wrong when parsing \"{Secret}\": ", Secret);
 		}
+	}
 
-		WsClient = websocket;
+	public async Task EstablishWebSocketConnection(string accessName, string profilePayload)
+	{
+		if (HasConnection)
+		{
+			Logger.LogWarning("WebSocket connection already established.");
+			return;
+		}
+		//- Fetch secret
+		ServiceSecret = GetServiceSecret();
+
+		//- Create new Scope for new WebSocket connection
+		ServiceScope = ScopeFactory.CreateAsyncScope();
+		WsClient = ServiceScope.Value.ServiceProvider.GetRequiredService<WebsocketClient>();
+
 		WsClient.Connected += () =>
 		{
 			Arma3PayloadCallBack callBack = new(
@@ -117,23 +146,7 @@ public sealed class ServiceInteractions
 			);
 			CallbackRegistry.Callback(callBack);
 		};
-		WsClient.MessageReceived += (message) =>
-		{
-			// Tracer("MessageReceived (message)", message.ToString());
-			CallbackRegistry.Callback(message);
-		};
-	}
-
-	public async Task EstablishWebSocketConnection(string accessName, string profilePayload)
-	{
-		if (WsClient.HasConnection)
-		{
-			Logger.LogWarning("WebSocket connection already established.");
-			return;
-		}
-
-		//- Fetch secret
-		ServiceSecret = GetServiceSecret();
+		WsClient.ClientWebSocketPayloadProcessor.MessageReceived += (message) => CallbackRegistry.Callback(message);
 
 		var (profileConfig, tokenPayload) = await GetAccessToken(accessName, profilePayload);
 		await WsClient.StartAsync(ServiceSecret.WebSocketServiceUri, tokenPayload.AuthToken);
@@ -144,14 +157,15 @@ public sealed class ServiceInteractions
 			await SendWebSocketUpdateAndSaveProfile(profileConfig.Configuration);
 		}
 	}
-	public Task DisconnectWebSocket()
+	public async Task DisconnectWebSocket()
 	{
-		if (!WsClient.HasConnection)
+		if (!HasConnection)
 		{
 			Logger.LogWarning("WebSocket connection not established, skipping disconnection.");
-			return Task.CompletedTask;
+			return;
 		}
-		return WsClient.CloseAsync();
+		await WsClient!.CloseAsync();
+		ServiceScope?.Dispose(); //- Dispose the WS ServiceScope
 	}
 	public async Task ReconnectWebSocket(string profilePayload)
 	{
