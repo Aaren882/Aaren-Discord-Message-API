@@ -1,6 +1,5 @@
 using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
-using ServiceConnection.Tools;
 using ServiceConnection.WebService;
 
 namespace ServiceConnection;
@@ -23,7 +22,7 @@ public class ServiceStartup(
 		//- Start the Initial Connection
 		try
 		{
-			logger.LogInformation(null, "Initializing WebSocket Connection");
+			logger.LogInformation("Initializing WebSocket Connection");
 			await serviceInteractions.EstablishWebSocketConnection(accessName, profileName);
 		}
 		catch (Exception e) when (e is SocketException or HttpRequestException)
