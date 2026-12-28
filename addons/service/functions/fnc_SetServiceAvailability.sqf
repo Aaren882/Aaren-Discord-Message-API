@@ -19,6 +19,4 @@ params ["_available"];
 
 TRACE_1("fnc_SetServiceAvailability",_this);
 
-private _diff = _available isNotEqualTo GVAR(Service_Available);
-
 GVAR(Available) = _available; //- (True/False)
