@@ -1,16 +1,17 @@
-FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
 USER $APP_UID
 WORKDIR /app
 EXPOSE 5048
 
 # Restore dependency
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS restore
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS restore
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
-COPY ["Arma3WebService/Arma3WebService.csproj", "Arma3WebService/"]
-COPY ["Components/Components.csproj", "Components/"]
+COPY Directory.Packages.props .
+COPY ["extension/Arma3WebService/Arma3WebService.csproj", "Arma3WebService/"]
+COPY ["extension/Components/Components.csproj", "Components/"]
 RUN dotnet restore "Arma3WebService/Arma3WebService.csproj"
-COPY . .
+COPY ["extension/", "."]
 
 # Build the image
 FROM restore AS publish

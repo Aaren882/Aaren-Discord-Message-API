@@ -31,11 +31,6 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Arma3WebService.DBContext",
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Arma3WebService.Migrations.SQLite", "Arma3WebService.Migrations.SQLite\Arma3WebService.Migrations.SQLite.csproj", "{F8C94526-AF57-4C2B-AA2B-8B4A84FCE30C}"
 EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{D21DD5FB-A43F-4E41-8AD7-D0ABF86FA8A8}"
-	ProjectSection(SolutionItems) = preProject
-		compose.yaml = compose.yaml
-	EndProjectSection
-EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Component.Websocket", "Component.Websocket\Component.Websocket.csproj", "{1ACCD0DB-34B6-4EAC-8F0C-DD7D1D2548D7}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Component.DiscordEntity", "Component.DiscordEntity\Component.DiscordEntity.csproj", "{0D20064A-5D41-4906-A3F7-AB8549170A84}"
