@@ -22,7 +22,7 @@ public sealed class ServiceInteractions
 	private readonly IServiceScopeFactory ScopeFactory;
 	private AsyncServiceScope? ServiceScope;
 	private WebsocketClient? _WsClient;
-	public bool HasConnection => ServiceScope != null || (_WsClient?.HasConnection ?? false);
+	public bool HasConnection => _WsClient?.HasConnection is true;
 	public WebsocketClient? WsClient
 	{
 		get => _WsClient;
@@ -30,9 +30,15 @@ public sealed class ServiceInteractions
 		{
 			if (value == null)
 			{
-				_WsClient?.Dispose();
-				ServiceScope?.Dispose(); //- Dispose the WS ServiceScope
+				// Only dispose the client if it has connection/is active, 
+				// to prevent protocol-close exceptions on unstarted clients.
+				if (_WsClient?.HasConnection is true)
+					_WsClient?.Dispose();
+
+				// Always dispose the ServiceScope and clear references.
+				ServiceScope?.Dispose();
 				ServiceScope = null;
+				_WsClient = null;
 			}
 			_WsClient = value;
 		}
