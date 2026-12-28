@@ -34,6 +34,8 @@ public class ServiceRequestHandler(
 
 	private async ValueTask GetRespond(Arma3PayloadServiceRequest request)
 	{
+		ArgumentNullException.ThrowIfNull(ServiceInteractions.WsClient);
+
 		var RptDir = ServiceInteractions.RPTFile;
 		ArgumentNullException.ThrowIfNull(RptDir);
 

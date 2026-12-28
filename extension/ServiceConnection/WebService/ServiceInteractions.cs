@@ -25,11 +25,7 @@ public sealed class ServiceInteractions
 	public bool HasConnection => ServiceScope != null || (_WsClient?.HasConnection ?? false);
 	public WebsocketClient? WsClient
 	{
-		get
-		{
-			if (_WsClient == null) throw new InvalidOperationException("WsClient has not been initialized.");
-			return _WsClient;
-		}
+		get => _WsClient;
 		set
 		{
 			if (value == null)
@@ -185,13 +181,19 @@ public sealed class ServiceInteractions
 		=> SendWebSocketMessageAsync(messageJson);
 
 	internal ValueTask SendWebSocketMessageAsync(string messageJson)
-		=> WsClient.SendAsync(messageJson, WebSocketMessageType.Text, true);
+	{
+		ArgumentNullException.ThrowIfNull(WsClient);
+		return WsClient.SendAsync(messageJson, WebSocketMessageType.Text, true);
+	}
 
 	public ValueTask SendWebSocketMessage(ReadOnlyMemory<byte> message)
 		=> SendWebSocketMessageAsync(message);
 
 	internal ValueTask SendWebSocketMessageAsync(ReadOnlyMemory<byte> message)
-		=> WsClient.SendAsync(message, WebSocketMessageType.Text, true);
+	{
+		ArgumentNullException.ThrowIfNull(WsClient);
+		return WsClient.SendAsync(message, WebSocketMessageType.Text, true);
+	}
 
 	public async Task SendWebSocketBinaries(Dictionary<string, string> binaryDict)
 	{
@@ -205,6 +207,7 @@ public sealed class ServiceInteractions
 	}
 	private async Task SendWebSocketUpdateAndSaveProfile(Arma3ClientProfileConfiguration configuration)
 	{
+		ArgumentNullException.ThrowIfNull(WsClient);
 		Logger.LogInformation("Sending profileConfig.");
 
 		var fileList = configuration.GetTemplateFileList(ExtensionUtil.AssemblyPath);
@@ -241,6 +244,7 @@ public sealed class ServiceInteractions
 	}
 	public async Task SendWebSocketBinary(string filePath, string directoryPrefix)
 	{
+		ArgumentNullException.ThrowIfNull(WsClient);
 		FileInfo fileInfo = new(filePath);
 		Logger.LogInformation("Sending binary file \"{FileName}\"", fileInfo.Name);
 
