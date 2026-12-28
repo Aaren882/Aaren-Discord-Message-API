@@ -8,7 +8,7 @@ public record DiscordMessage
 	public string? Username { get; set; } = string.Empty;
 	public bool? Tts { get; set; } = false;
 	public string? Avatar_Url { get; set; } = string.Empty;
-	public string? File { get; set; } = string.Empty;
+	public string? File { get; set; }
 
 	public List<EmbedData>? Embeds { get; set; } = [];
 
