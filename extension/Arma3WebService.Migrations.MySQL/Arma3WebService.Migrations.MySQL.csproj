@@ -14,10 +14,6 @@
       <DebugType>none</DebugType>
     </PropertyGroup>
 
-    <!-- <ItemGroup>
-      <PackageReference Include="Pomelo.EntityFrameworkCore.MySql" Version="9.0.0" />
-    </ItemGroup> -->
-
     <ItemGroup>
       <Reference Include="Microsoft.AspNetCore.Hosting.Abstractions">
         <HintPath>C:\Program Files\dotnet\shared\Microsoft.AspNetCore.App\9.0.17\Microsoft.AspNetCore.Hosting.Abstractions.dll</HintPath>
