@@ -133,8 +133,15 @@ public class WebSocketStateMachine(
 
 				if (result.MessageType is WebSocketMessageType.Close)
 				{
-					if (_webSocket.CloseStatus is null)
+					if (_webSocket is
+						{
+							State: WebSocketState.CloseReceived,
+							State: not WebSocketState.Closed
+						}
+					)
+					{
 						await CloseAcknowledgedAsync(default);
+					}
 					break;
 				}
 				var slice = BufferMemory[..result.Count];

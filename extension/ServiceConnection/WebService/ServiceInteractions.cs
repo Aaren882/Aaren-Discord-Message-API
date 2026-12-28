@@ -22,15 +22,24 @@ public sealed class ServiceInteractions
 	private readonly IServiceScopeFactory ScopeFactory;
 	private AsyncServiceScope? ServiceScope;
 	private WebsocketClient? _WsClient;
-	public bool HasConnection => _WsClient?.HasConnection ?? false;
-	public WebsocketClient WsClient
+	public bool HasConnection => ServiceScope != null || (_WsClient?.HasConnection ?? false);
+	public WebsocketClient? WsClient
 	{
 		get
 		{
 			if (_WsClient == null) throw new InvalidOperationException("WsClient has not been initialized.");
 			return _WsClient;
 		}
-		set => _WsClient = value;
+		set
+		{
+			if (value == null)
+			{
+				_WsClient?.Dispose();
+				ServiceScope?.Dispose(); //- Dispose the WS ServiceScope
+				ServiceScope = null;
+			}
+			_WsClient = value;
+		}
 	}
 	private Arma3ServiceSecret? _ServiceSecret;
 	private Arma3ServiceSecret ServiceSecret
@@ -165,7 +174,7 @@ public sealed class ServiceInteractions
 			return;
 		}
 		await WsClient!.CloseAsync();
-		ServiceScope?.Dispose(); //- Dispose the WS ServiceScope
+		WsClient = null;
 	}
 	public async Task ReconnectWebSocket(string profilePayload)
 	{
