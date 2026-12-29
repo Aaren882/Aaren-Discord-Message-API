@@ -68,7 +68,7 @@ public static class DiscordDto
 
 	public record SelectMenuComponent : ComponentBase
 	{
-		public string custom_Id { get; set; }
+		public string custom_Id { get; set; } = string.Empty;
 		public string? placeholder { get; set; }
 		public IEnumerable<SelectMenuOption>? options { get; set; }
 		public List<ChannelType>? channelTypes { get; set; }
@@ -196,9 +196,9 @@ public static class DiscordDto
 
 	public record LabelComponent : ComponentBase
 	{
-		public string label { get; set; }
-		public string? description { get; set; } = null;
-		public ComponentBase component { get; set; }
+		public string label { get; set; } = string.Empty;
+		public string? description { get; set; } = string.Empty;
+		public required ComponentBase component { get; set; }
 
 		[JsonIgnore]
 		public override ComponentType type => ComponentType.Label;
@@ -226,29 +226,29 @@ public static class DiscordDto
 
 	public record ModalComponent(
 		string Title,
-		string custom_Id
+		string Custom_Id
 	)
 	{
 		public ComponentType type { get; }
 		public int? Id { get; set; }
-		public IList<ComponentBase>? components { get; set; }
-		public ComponentBase? component { get; set; }
+		public IList<ComponentBase>? Components { get; set; }
+		public ComponentBase? Component { get; set; }
 
 		public Modal Build()
 		{
 			var builder = (this) switch
 			{
-				{ component: null, components: not null } =>
+				{ Component: null, Components: not null } =>
 					new ModalBuilder(
 						Title,
-						custom_Id,
-						components.Select(x => x.Convert().Build())
+						Custom_Id,
+						Components.Select(x => x.Convert().Build())
 					),
-				{ component: not null, components: null } =>
+				{ Component: not null, Components: null } =>
 					new ModalBuilder(
 						Title,
-						custom_Id,
-						component.Convert().Build()
+						Custom_Id,
+						Component.Convert().Build()
 					),
 				_ => throw new ArgumentOutOfRangeException()
 			};
@@ -258,13 +258,13 @@ public static class DiscordDto
 
 	public record PollMediaPropertiesDto
 	{
-		public string Text { get; set; }
+		public string Text { get; set; } = string.Empty;
 		public Emote? Emoji { get; set; }
 	}
 	public record PollPropertiesDto
 	{
-		public PollMediaPropertiesDto Question { get; set; }
-		public List<PollMediaPropertiesDto> Answers { get; set; }
+		public required PollMediaPropertiesDto Question { get; set; }
+		public List<PollMediaPropertiesDto> Answers { get; set; } = [];
 		public uint Duration { get; set; }
 		public bool AllowMultiselect { get; set; }
 		public PollLayout LayoutType { get; set; } = PollLayout.Default;
@@ -302,13 +302,12 @@ public record DiscordMessageDto : DiscordMessage
 	}
 	public MessageFlags Flags { get; set; } = MessageFlags.None;
 
-	public IEnumerable<EmbedData>? Embeds { get; set; }
 	public List<DiscordDto.ComponentBase> Components { get; set; } = [];
 
 	[JsonIgnore]
 	public Stream? FileStream { get; set; }
 	[JsonIgnore]
-	public IEnumerable<FileAttachment>? Attachments { get; set; }
+	public ICollection<FileAttachment>? Attachments { get; set; }
 	[JsonIgnore]
 	public DiscordDto.PollPropertiesDto? poll { get; set; }
 

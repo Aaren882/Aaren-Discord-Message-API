@@ -5,14 +5,24 @@ using Microsoft.Extensions.Logging;
 
 namespace Component.Websocket;
 
-public class WebSocketStateMachine : IDisposable
+public class WebSocketStateMachine(
+	ILogger<WebSocketStateMachine> logger,
+	WebsocketWorker websocketWorker
+) : IAsyncDisposable, IDisposable
 {
 	private Task? _mainLoop { get; set; }
 	private WebSocket? _webSocket;
-	private readonly ILogger Logger;
-	private readonly IWebsocketWorker _websocketWorker;
-	internal readonly CancellationTokenSource InternalCts;
-	private readonly Channel<OutboundMessage> _outBoundChannel = Channel.CreateUnbounded<OutboundMessage>();
+	private readonly ILogger<WebSocketStateMachine> Logger = logger;
+	private readonly WebsocketWorker _websocketWorker = websocketWorker;
+	public CancellationToken Ct => _websocketWorker.CancellationToken;
+	private readonly Channel<OutboundMessage> _outBoundChannel = Channel.CreateBounded<OutboundMessage>(
+		new BoundedChannelOptions(200)
+		{
+			SingleReader = true,
+			SingleWriter = true,
+			FullMode = BoundedChannelFullMode.Wait
+		}
+	);
 
 	private Memory<byte>? BufferMemoryInternal { get; set; }
 	private Memory<byte> BufferMemory
@@ -25,61 +35,46 @@ public class WebSocketStateMachine : IDisposable
 	}
 	private bool _processing => BufferMemoryInternal is not null && BufferMemory.IsEmpty;
 
-	public WebSocketStateMachine(IWebsocketWorker websocketWorker, ILogger logger)
-	{
-		_websocketWorker = websocketWorker;
-		Logger = logger;
-		InternalCts = new();
-	}
-	public WebSocketStateMachine(IWebsocketWorker websocketWorker, ILogger logger, ReadOnlySpan<CancellationToken> cts)
-	{
-		_websocketWorker = websocketWorker;
-		Logger = logger;
-		InternalCts = CancellationTokenSource.CreateLinkedTokenSource(cts);
-	}
-
 	public OperationalState State
 	{
-		get
+		get => (_webSocket) switch
 		{
-			return (_webSocket) switch
-			{
-				null => OperationalState.Empty,
-				{ State: WebSocketState.Open } => _processing ? OperationalState.Working : OperationalState.Idle,
-				_ => OperationalState.Abort
-			};
-		}
+			null => OperationalState.Empty,
+			{ State: WebSocketState.Open } => _processing ? OperationalState.Working : OperationalState.Idle,
+			_ => OperationalState.Abort
+		};
 	}
 
 	public Task StartAsync(WebSocket webSocket)
 	{
+		if (webSocket.State != WebSocketState.Open)
+			throw new InvalidOperationException("WebSocket must not be in \"WebSocketState.None\" to start.");
 		if (_mainLoop != null)
-		{
 			throw new InvalidOperationException("The processing loop is still running.");
-		}
+
 		_webSocket = webSocket;
 		_mainLoop = Task.WhenAny(
-			StartContinuousSendLoopAsync(InternalCts.Token),
-			StartContinuousReceiveLoopAsync(InternalCts.Token)
+			StartContinuousSendLoopAsync(Ct),
+			StartContinuousReceiveLoopAsync(Ct)
 		);
 
 		return _mainLoop;
 	}
-	public async ValueTask CloseAcknowledgedAsync()
+	public async Task CloseAcknowledgedAsync(CancellationToken ct = default)
 	{
 		if (_webSocket is null) throw new Exception("WebSocket not initialized");
-		await _webSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Acknowledged", InternalCts.Token);
+		await _webSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Acknowledged", ct);
 	}
-	public async ValueTask CloseIntentionalAsync()
+	public async Task CloseIntentionalAsync(CancellationToken ct = default)
 	{
 		if (_webSocket is null) throw new Exception("WebSocket not initialized");
-		await _webSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Intentional", InternalCts.Token);
+		await _webSocket.CloseAsync(WebSocketCloseStatus.NormalClosure, "Intentional", ct);
 	}
 	public ValueTask SendMessageAsync(ReadOnlyMemory<byte> messageBytes, WebSocketMessageType messageType, bool endOfMessage)
 		=> _outBoundChannel.Writer.WriteAsync
 		(
 			new(messageBytes, messageType, endOfMessage),
-			InternalCts.Token
+			Ct
 		);
 	public bool TrySendMessage(ReadOnlyMemory<byte> messageBytes, WebSocketMessageType messageType, bool endOfMessage)
 		=> _outBoundChannel.Writer.TryWrite
@@ -95,12 +90,9 @@ public class WebSocketStateMachine : IDisposable
 		try
 		{
 			// Continuously read as long as items are available or the channel isn't completed
-			while (
-				_webSocket?.State == WebSocketState.Open &&
-				await _outBoundChannel.Reader.WaitToReadAsync(ct)
-			)
+			while (_webSocket?.State == WebSocketState.Open && !ct.IsCancellationRequested)
 			{
-				while (_outBoundChannel.Reader.TryRead(out var message))
+				await foreach (var message in _outBoundChannel.Reader.ReadAllAsync(ct))
 				{
 					var (messageBytes, messageType, endOfMessage) = message;
 					await _webSocket.SendAsync(messageBytes, messageType, endOfMessage, ct);
@@ -132,18 +124,27 @@ public class WebSocketStateMachine : IDisposable
 		{
 			// buffer for reading chunks.
 			BufferMemory = (new byte[_websocketWorker.BufferSize]).AsMemory<byte>();
-
-			while (_webSocket?.State == WebSocketState.Open)
+			while (_webSocket?.State == WebSocketState.Open && !ct.IsCancellationRequested)
 			{
 				var result = await _webSocket.ReceiveAsync(BufferMemory, ct);
 
 				if (result.MessageType is WebSocketMessageType.Close)
 				{
-					await CloseAcknowledgedAsync();
+					if (_webSocket is
+						{
+							State: WebSocketState.CloseReceived,
+							State: not WebSocketState.Closed
+						}
+					)
+					{
+						await CloseAcknowledgedAsync(default);
+					}
 					break;
 				}
 				var slice = BufferMemory[..result.Count];
-				_websocketWorker.DoAssemble(new(slice, result.MessageType, result.EndOfMessage));
+				InboundMessage inboundMessage = new(slice, result.MessageType, result.EndOfMessage);
+
+				await _websocketWorker.DoAssemble(inboundMessage);
 				BufferMemory.Span.Clear(); //- Clear buffer
 			}
 		}
@@ -163,25 +164,28 @@ public class WebSocketStateMachine : IDisposable
 		finally
 		{
 			Logger.LogInformation("Dropping Websocket Connection.");
-			_websocketWorker.Dispose();
 			_outBoundChannel.Writer.TryComplete();
 			Logger.LogInformation("Websocket Connection Dropped Successfully.");
 		}
 	}
 
+	public ValueTask DisposeAsync()
+	{
+		// Dispose the native WebSocket resources
+		_webSocket?.Dispose();
+		_webSocket = null;
+		_mainLoop = null;
+
+		GC.SuppressFinalize(this); // Tell GC this is manual GC
+		return ValueTask.CompletedTask;
+	}
+
 	public void Dispose()
 	{
-		if (!InternalCts.IsCancellationRequested)
-		{
-			// Cancel any active ReceiveAsync blocking calls
-			InternalCts.Cancel();
-			InternalCts.Dispose();
-
-			// Dispose the native WebSocket resources
-			_webSocket?.Dispose();
-			_webSocket = null;
-			_mainLoop = null;
-		}
+		// Dispose the native WebSocket resources
+		_webSocket?.Dispose();
+		_webSocket = null;
+		_mainLoop = null;
 
 		GC.SuppressFinalize(this); // Tell GC this is manual GC
 	}

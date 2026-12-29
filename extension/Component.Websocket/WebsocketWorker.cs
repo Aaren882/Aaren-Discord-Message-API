@@ -1,67 +1,64 @@
 using System.Net.WebSockets;
 using System.Text;
+using Component.Websocket.Assembler;
+using Component.Websocket.PayloadProcessor;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Component.Websocket;
 
-public interface IWebsocketWorker : IDisposable
+/// <summary>
+/// A Scoped Service
+/// </summary>
+public class WebsocketWorker(
+	IServiceProvider serviceProvider,
+	IWebSocketDataAssembler dataAssembler,
+	IWebSocketPayloadProcessor payloadProcessor
+) : IAsyncDisposable, IDisposable
 {
-	int BufferSize { get; init; }
-	CancellationToken CancellationToken { get; }
-	internal void DoAssemble(in InboundMessage inboundMessage);
-	void PostReceived(in Stream assembledStream, WebSocketMessageType messageType);
-}
+	public virtual int BufferSize => 64 * 1024;
+	public IWebSocketDataAssembler DataAssembler => dataAssembler;
+	public IWebSocketPayloadProcessor PayloadProcessor => payloadProcessor;
+	private CancellationTokenSource Cts = new();
+	public CancellationToken CancellationToken => Cts.Token;
+	public WebSocketStateMachine? WebSocketStateMachine { get; protected set; }
 
-public abstract class WebsocketWorker : IWebsocketWorker
-{
-	protected virtual ILogger<IWebsocketWorker> Logger { get; init; } = default!;
-	public int BufferSize { get; init; } = 64 * 1024;
-	public CancellationToken CancellationToken { get => WebSocketStateMachine?.InternalCts.Token ?? default; }
-	public virtual WebSocketStateMachine? WebSocketStateMachine { get; protected set; }
-
-	public virtual bool HasConnection => (WebSocketStateMachine?.State) switch
+	public bool HasConnection => (WebSocketStateMachine?.State) switch
 	{
 		OperationalState.Idle or OperationalState.Working => true,
 		_ => false
 	};
 
-	protected Stream? _assembleStream;
-	private readonly Lock _assembleLock = new();
-	protected virtual Stream? AssembleStream
-	{
-		get
-		{
-			_assembleStream ??= GetAssembleStream();
-			return _assembleStream;
-		}
-		set
-		{
-			if (value != null)
-				throw new InvalidOperationException("Cannot set AssembleStream while a stream is currently in use.");
-			_assembleStream?.Dispose();
-			_assembleStream = null;
-		}
-	}
-
-	public virtual async Task StartAsync(WebSocket webSocket)
+	protected WebSocketStateMachine CreateWebSocketStateMachine()
 	{
 		if (WebSocketStateMachine is not null) throw new InvalidOperationException("Websocket Connection is already Established...");
 
-		WebSocketStateMachine = new(this, Logger);
-		await WebSocketStateMachine.StartAsync(webSocket);
-	}
-	public virtual async Task StartAsync(WebSocket webSocket, params CancellationToken[] cts)
-	{
-		if (WebSocketStateMachine is not null) throw new InvalidOperationException("Websocket Connection is already Established...");
+		//- Create new Scope for New connection
+		// await using var serviceScope = ScopeFactory.CreateAsyncScope();
+		// WebSocketStateMachine = serviceScope.ServiceProvider.GetRequiredService<WebSocketStateMachine>();
 
-		WebSocketStateMachine = new(this, Logger, cts);
-		await WebSocketStateMachine.StartAsync(webSocket);
+		return new(
+			serviceProvider.GetRequiredService<ILogger<WebSocketStateMachine>>(),
+			this
+		);
 	}
-	public virtual async Task CloseAsync()
+	public virtual Task StartAsync(WebSocket webSocket)
+	{
+		WebSocketStateMachine = CreateWebSocketStateMachine();
+		return WebSocketStateMachine.StartAsync(webSocket);
+	}
+	public virtual Task StartAsync(WebSocket webSocket, params CancellationToken[] cts)
+	{
+		// WebSocketStateMachine = new(this, Logger, cts);
+		Cts = CancellationTokenSource.CreateLinkedTokenSource(cts);
+		WebSocketStateMachine = CreateWebSocketStateMachine();
+		return WebSocketStateMachine.StartAsync(webSocket);
+	}
+	public virtual async Task CloseAsync(CancellationToken ct = default)
 	{
 		if (WebSocketStateMachine is null) throw new InvalidOperationException("No websocket Connection is Established...");
-
-		await WebSocketStateMachine.CloseIntentionalAsync();
+		await WebSocketStateMachine.CloseIntentionalAsync(ct);
+		await Cts.CancelAsync();
 	}
 
 	public ValueTask SendAsync(string payload, WebSocketMessageType messageType, bool endOfMessage)
@@ -85,49 +82,42 @@ public abstract class WebsocketWorker : IWebsocketWorker
 		return WebSocketStateMachine.TrySendMessage(payload, messageType, endOfMessage);
 	}
 
-	protected virtual bool TryAssemble(in InboundMessage inboundMessage)
+	public virtual async ValueTask DoAssemble(InboundMessage inboundMessage)
 	{
-		var (bytes, _, endOfMessage) = inboundMessage;
+		var assembledStream = DataAssembler.GetAssembleStream(WebSocketStateMachine?.State ?? OperationalState.Empty);
+		if (!DataAssembler.TryAssemble(inboundMessage)) return;
+		assembledStream.Position = 0;
 
-		lock (_assembleLock)
-		{
-			this.AssembleStream?.Write(bytes.Span);
-		}
-		return endOfMessage;
-	}
-	internal virtual void DoAssemble(in InboundMessage inboundMessage)
-	{
-		if (!TryAssemble(inboundMessage)) return;
 		var (_, messageType, _) = inboundMessage;
+		await PayloadProcessor.PostReceived(this, DataAssembler.AssembleStream!, messageType);
 
-		AssembleStream!.Position = 0;
-		PostReceived(this.AssembleStream!, messageType);
-
-		this.AssembleStream = null; //- Clean up written Stream
-	}
-	protected virtual Stream GetAssembleStream()
-	{
-		return this.WebSocketStateMachine?.State switch
-		{
-			OperationalState.Idle or OperationalState.Working => new MemoryStream(),
-			_ => throw new NotImplementedException($"State \"{this.WebSocketStateMachine?.State}\" is not supported for assembly.")
-		};
+		DataAssembler.AssembleStream = null; //- Clean up written Stream
 	}
 
-	public abstract void PostReceived(in Stream assembledStream, WebSocketMessageType messageType);
-	protected virtual void PostDisconnect()
+	// public abstract ValueTask PostReceived(Stream assembledStream, WebSocketMessageType messageType);
+	/* protected virtual void PostDisconnect()
 	{
-		AssembleStream = null;
 		WebSocketStateMachine = null;
+	} */
+
+	public async ValueTask DisposeAsync()
+	{
+		if (WebSocketStateMachine != null)
+		{
+			await WebSocketStateMachine.DisposeAsync();
+			WebSocketStateMachine = null;
+		}
+
+		DataAssembler.Dispose();
+		GC.SuppressFinalize(this);
 	}
 
-	void IWebsocketWorker.DoAssemble(in InboundMessage inboundMessage) => DoAssemble(inboundMessage);
-	public virtual void Dispose()
+	public void Dispose()
 	{
-		AssembleStream = null;
 		WebSocketStateMachine?.Dispose();
 		WebSocketStateMachine = null;
 
+		DataAssembler.Dispose();
 		GC.SuppressFinalize(this);
 	}
 }

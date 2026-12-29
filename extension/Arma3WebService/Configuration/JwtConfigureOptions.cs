@@ -1,9 +1,6 @@
-using System.Security.Cryptography;
-using System.Text;
 using Arma3WebService.Identities;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
-using Microsoft.IdentityModel.Tokens;
 
 namespace Arma3WebService.Configuration;
 

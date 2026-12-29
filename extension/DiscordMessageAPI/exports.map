@@ -1,9 +1,9 @@
 {
   global:
-    RVExtension;
     RVExtensionArgs;
     RVExtensionFeatureFlags;
     RVExtensionVersion;
+    RVExtensionRegisterCallback;
   local:
     *;
 };

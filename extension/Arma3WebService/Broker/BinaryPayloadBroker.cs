@@ -51,6 +51,11 @@ public sealed class BinaryPayloadBroker(
 			throw;
 		}
 	}
+	public ValueTask EnqueueActionAsync(WebsocketServer connection, Arma3Payload payload)
+	{
+		Logger.LogTrace("[Writer] Start writing Channel. Channel Hash: {Hash}", _BinaryChannel.GetHashCode());
+		return _BinaryChannel.Writer.WriteAsync(new(connection, payload));
+	}
 	public bool TryEnqueueAction(WebsocketServer connection, Arma3Payload payload)
 	{
 		Logger.LogTrace("[Writer] Start writing Channel. Channel Hash: {Hash}", _BinaryChannel.GetHashCode());

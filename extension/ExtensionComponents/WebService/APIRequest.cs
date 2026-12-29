@@ -5,7 +5,7 @@ namespace DiscordMessageAPI.ServiceConnection.WebService;
 
 public class APIRequest
 {
-	private static readonly HttpClientHandler Handler = new HttpClientHandler
+	private static readonly HttpClientHandler Handler = new()
 	{
 		SslProtocols = SslProtocols.Tls12 |
 			SslProtocols.Tls13
@@ -15,30 +15,30 @@ public class APIRequest
 	public static async Task<HttpResponseMessage> PostRequest(
 		string uri,
 		HttpContent content,
-		AuthenticationHeaderValue? authHeader = null
+		AuthenticationHeaderValue? authHeader = null,
+		CancellationToken ct = default
 	)
 	{
 		if (authHeader != null)
 		{
 			Client.DefaultRequestHeaders.Authorization = authHeader;
 		}
-		
-		var response = await Client.PostAsync(uri, content);
+		var response = await Client.PostAsync(uri, content, ct);
 		return response;
 	}
-	
+
 	public static async Task<HttpResponseMessage> PatchRequest(
 		string uri,
 		HttpContent content,
-		AuthenticationHeaderValue? authHeader = null
+		AuthenticationHeaderValue? authHeader = null,
+		CancellationToken ct = default
 	)
 	{
 		if (authHeader != null)
 		{
 			Client.DefaultRequestHeaders.Authorization = authHeader;
 		}
-		
-		var response = await Client.PatchAsync(uri, content);
+		var response = await Client.PatchAsync(uri, content, ct);
 		return response;
 	}
 }

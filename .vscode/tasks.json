@@ -20,9 +20,9 @@
             "${workspaceFolder}/extension/DiscordMessageAPIService/DiscordMessageAPIService.csproj",
             "-c", "Release", //- Configuration
             "-r", "win-x64", //- RID
-            "-o", ".", //- Output
             "-v", "detailed",
-            "--self-contained"
+            "--self-contained",
+            "-p:", "PublishDir=../../" //- Output
           ],
           "problemMatcher": "$msCompile"
         },
@@ -35,9 +35,9 @@
             "${workspaceFolder}/extension/DiscordMessageAPI/DiscordMessageAPI.csproj",
             "-c", "Release", //- Configuration
             "-r", "win-x64", //- RID
-            "-o", ".", //- Output
             "-v", "detailed",
-            "--self-contained"
+            "--self-contained",
+            "-p:", "PublishDir=../../" //- Output
           ],
           "problemMatcher": "$msCompile"
         },

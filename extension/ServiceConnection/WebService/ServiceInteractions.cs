@@ -4,9 +4,12 @@ using System.Net.WebSockets;
 using System.Text.Json;
 using Components.Entity;
 using DiscordMessageAPI.ServiceConnection.WebService;
-using ExtensionComponents.Tools;
 using Microsoft.Extensions.Logging;
-using static ExtensionComponents.ExtensionStartup;
+using Util = ServiceConnection.Tools.Util;
+using ExtensionUtil = ExtensionComponents.Tools.Util;
+using ExtensionComponents.Services;
+using ServiceConnection.WebSocket;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ServiceConnection.WebService;
 
@@ -15,8 +18,32 @@ public sealed class ServiceInteractions
 {
 	private const string Secret = "secret.json";
 	private readonly ILogger<ServiceInteractions> Logger;
-	public readonly WebsocketClient WsClient;
-	private Arma3ServiceSecret? _ServiceSecret { get; set; }
+	private readonly RVCallbackRegistry CallbackRegistry;
+	private readonly IServiceScopeFactory ScopeFactory;
+	private AsyncServiceScope? ServiceScope;
+	private WebsocketClient? _WsClient;
+	public bool HasConnection => _WsClient?.HasConnection is true;
+	public WebsocketClient? WsClient
+	{
+		get => _WsClient;
+		set
+		{
+			if (value == null)
+			{
+				// Only dispose the client if it has connection/is active, 
+				// to prevent protocol-close exceptions on unstarted clients.
+				if (_WsClient?.HasConnection is true)
+					_WsClient?.Dispose();
+
+				// Always dispose the ServiceScope and clear references.
+				ServiceScope?.Dispose();
+				ServiceScope = null;
+				_WsClient = null;
+			}
+			_WsClient = value;
+		}
+	}
+	private Arma3ServiceSecret? _ServiceSecret;
 	private Arma3ServiceSecret ServiceSecret
 	{
 		get => _ServiceSecret ?? throw new InvalidOperationException("ServiceSecret has not been initialized.");
@@ -29,7 +56,7 @@ public sealed class ServiceInteractions
 
 	internal string AccessName { get; private set; } = "";
 
-	public event Action<ProfileConfiguration, IdentityRolesReturnPayload> ServiceAccessResult = (configuration, authTokenPayload) =>
+	public event Action<RVCallbackRegistry, ProfileConfiguration, IdentityRolesReturnPayload> ServiceAccessResult = (callbackRegistry, configuration, authTokenPayload) =>
 	{
 		var returnPayloadString = JsonSerializer.Serialize(
 			authTokenPayload,
@@ -45,7 +72,7 @@ public sealed class ServiceInteractions
 			}
 			"""
 		);
-		Callback.CallExtensionCallback(serviceAccessResult);
+		callbackRegistry.Callback(serviceAccessResult);
 
 		var configString = JsonSerializer.Serialize(
 			configuration,
@@ -56,29 +83,39 @@ public sealed class ServiceInteractions
 			Function: "ProfileUpdated",
 			Data: configString
 		);
-		Callback.CallExtensionCallback(profileUpdated);
+		callbackRegistry.Callback(profileUpdated);
 	};
 
-	private string? _RPTFileDirectory { get; set; }
+	public string? RPTFile;
+	private string? _RPTFileDirectory;
 	public string RPTFileDirectory
 	{
 		get => _RPTFileDirectory ?? DefaultRPTFileDirectory;
-		internal set => _RPTFileDirectory = value;
+		set => _RPTFileDirectory = value;
 	}
+
 	public string DefaultRPTFileDirectory
 	{
 		get => ServiceSecret.RPT_Directory
 			?? throw new DirectoryNotFoundException("The \"RPTDirectory\" path was not initialized or found correctly.");
 	}
 
-	public ServiceInteractions(ILogger<ServiceInteractions> logger, WebsocketClient websocket)
+	public ServiceInteractions(
+		ILogger<ServiceInteractions> logger,
+		RVCallbackRegistry callbackRegistry,
+		IServiceScopeFactory scopeFactory
+	)
 	{
 		Logger = logger;
+		CallbackRegistry = callbackRegistry;
+		ScopeFactory = scopeFactory;
 
 		//- Try to parse secret
 		try
 		{
 			ServiceSecret = GetServiceSecret();
+			RPTFile = GetCurrentRpt(); //- Set RPT directory
+			logger.LogInformation("Registered RPT File : {Directory}", RPTFile);
 		}
 		catch (FileNotFoundException ex)
 		{
@@ -88,15 +125,29 @@ public sealed class ServiceInteractions
 		{
 			logger.LogError(ex, "Something went wrong when parsing \"{Secret}\": ", Secret);
 		}
+	}
 
-		WsClient = websocket;
+	public async Task EstablishWebSocketConnection(string accessName, string profilePayload)
+	{
+		if (HasConnection)
+		{
+			Logger.LogWarning("WebSocket connection already established.");
+			return;
+		}
+		//- Fetch secret
+		ServiceSecret = GetServiceSecret();
+
+		//- Create new Scope for new WebSocket connection
+		ServiceScope = ScopeFactory.CreateAsyncScope();
+		WsClient = ServiceScope.Value.ServiceProvider.GetRequiredService<WebsocketClient>();
+
 		WsClient.Connected += () =>
 		{
 			Arma3PayloadCallBack callBack = new(
 				Function: "ConnectionChanged",
 				Data: "[true]"
 			);
-			Callback.CallExtensionCallback(callBack);
+			CallbackRegistry.Callback(callBack);
 		};
 		WsClient.Disconnected += () =>
 		{
@@ -104,25 +155,9 @@ public sealed class ServiceInteractions
 				Function: "ConnectionChanged",
 				Data: "[false]"
 			);
-			Callback.CallExtensionCallback(callBack);
+			CallbackRegistry.Callback(callBack);
 		};
-		WsClient.MessageReceived += (message) =>
-		{
-			// Tracer("MessageReceived (message)", message.ToString());
-			Callback.CallExtensionCallback(message);
-		};
-	}
-
-	public async Task EstablishWebSocketConnection(string accessName, string profilePayload)
-	{
-		if (WsClient.HasConnection)
-		{
-			Logger.LogWarning("WebSocket connection already established.");
-			return;
-		}
-
-		//- Fetch secret
-		ServiceSecret = GetServiceSecret();
+		WsClient.ClientWebSocketPayloadProcessor.MessageReceived += (message) => CallbackRegistry.Callback(message);
 
 		var (profileConfig, tokenPayload) = await GetAccessToken(accessName, profilePayload);
 		await WsClient.StartAsync(ServiceSecret.WebSocketServiceUri, tokenPayload.AuthToken);
@@ -133,14 +168,15 @@ public sealed class ServiceInteractions
 			await SendWebSocketUpdateAndSaveProfile(profileConfig.Configuration);
 		}
 	}
-	public Task DisconnectWebSocket()
+	public async Task DisconnectWebSocket()
 	{
-		if (!WsClient.HasConnection)
+		if (!HasConnection)
 		{
 			Logger.LogWarning("WebSocket connection not established, skipping disconnection.");
-			return Task.CompletedTask;
+			return;
 		}
-		return WsClient.CloseAsync();
+		await WsClient!.CloseAsync();
+		WsClient = null;
 	}
 	public async Task ReconnectWebSocket(string profilePayload)
 	{
@@ -151,13 +187,19 @@ public sealed class ServiceInteractions
 		=> SendWebSocketMessageAsync(messageJson);
 
 	internal ValueTask SendWebSocketMessageAsync(string messageJson)
-		=> WsClient.SendAsync(messageJson, WebSocketMessageType.Text, true);
+	{
+		ArgumentNullException.ThrowIfNull(WsClient);
+		return WsClient.SendAsync(messageJson, WebSocketMessageType.Text, true);
+	}
 
 	public ValueTask SendWebSocketMessage(ReadOnlyMemory<byte> message)
 		=> SendWebSocketMessageAsync(message);
 
 	internal ValueTask SendWebSocketMessageAsync(ReadOnlyMemory<byte> message)
-		=> WsClient.SendAsync(message, WebSocketMessageType.Text, true);
+	{
+		ArgumentNullException.ThrowIfNull(WsClient);
+		return WsClient.SendAsync(message, WebSocketMessageType.Text, true);
+	}
 
 	public async Task SendWebSocketBinaries(Dictionary<string, string> binaryDict)
 	{
@@ -171,10 +213,11 @@ public sealed class ServiceInteractions
 	}
 	private async Task SendWebSocketUpdateAndSaveProfile(Arma3ClientProfileConfiguration configuration)
 	{
+		ArgumentNullException.ThrowIfNull(WsClient);
 		Logger.LogInformation("Sending profileConfig.");
 
-		var fileList = configuration.GetTemplateFileList(Util.AssemblyPath);
-		var payloadBinaries = configuration.ToPayloadBinaryList(Util.AssemblyPath);
+		var fileList = configuration.GetTemplateFileList(ExtensionUtil.AssemblyPath);
+		var payloadBinaries = configuration.ToPayloadBinaryList(ExtensionUtil.AssemblyPath);
 		Arma3PayloadUpdateDB payloadUpdateDB = new(
 			new UpdateAndSaveProfile(payloadBinaries, configuration)
 		);
@@ -207,6 +250,7 @@ public sealed class ServiceInteractions
 	}
 	public async Task SendWebSocketBinary(string filePath, string directoryPrefix)
 	{
+		ArgumentNullException.ThrowIfNull(WsClient);
 		FileInfo fileInfo = new(filePath);
 		Logger.LogInformation("Sending binary file \"{FileName}\"", fileInfo.Name);
 
@@ -321,7 +365,7 @@ public sealed class ServiceInteractions
 			Logger.LogTrace("profileConfig (result) : {profileConfig}", profileConfig);
 
 			//- Established Socket Connection
-			ServiceAccessResult.Invoke(profileConfig, authTokenPayload);
+			ServiceAccessResult.Invoke(CallbackRegistry, profileConfig, authTokenPayload);
 
 			return (profileConfig, authTokenPayload);
 		}
@@ -330,10 +374,10 @@ public sealed class ServiceInteractions
 	}
 	public ProfileConfiguration GetServiceProfile(string profileName)
 	{
-		var filePath = Path.Combine(Util.AssemblyPath, "profiles", profileName + ".json");
+		var filePath = Path.Combine(ExtensionUtil.AssemblyPath, "profiles", profileName + ".json");
 		Logger.LogInformation("Profile \"{Profile}\" file - {Path}", profileName, Path.GetFullPath(filePath));
 
-		var profileString = Util.ParseJson(filePath)
+		var profileString = ExtensionUtil.ParseJson(filePath)
 			?? throw new FileNotFoundException($"Profile file '{filePath}' not found or could not be parsed.");
 
 		Logger.LogTrace("UpdateServiceProfile : {Profile}", profileString);
@@ -345,7 +389,7 @@ public sealed class ServiceInteractions
 		Logger.LogInformation("Profile : {FullProfile}", profileConfiguration);
 
 		//- Add Assembly Prefix
-		string[] clientProfileConfig = profileConfiguration.Configuration.GetTemplateFileList(Util.AssemblyPath);
+		string[] clientProfileConfig = profileConfiguration.Configuration.GetTemplateFileList(ExtensionUtil.AssemblyPath);
 		Logger.LogInformation("clientProfileConfig : Length - {Length}, Configuration - {Config}", clientProfileConfig.Length, profileConfiguration.Configuration);
 
 		profileConfiguration = profileConfiguration with
@@ -358,7 +402,7 @@ public sealed class ServiceInteractions
 	}
 	private Arma3ServiceSecret GetServiceSecret()
 	{
-		var secretString = Util.ParseJson(Secret);
+		var secretString = ExtensionUtil.ParseJson(Secret);
 		var tokenPayload = JsonSerializer.Deserialize(
 			secretString,
 			Arma3PayloadJsonSerializerContext.Default.Arma3ServiceSecret
@@ -366,5 +410,20 @@ public sealed class ServiceInteractions
 
 		Logger.LogTrace("GetServiceSecret : {Secret}", secretString);
 		return tokenPayload;
+	}
+
+	public string GetCurrentRpt()
+	{
+		var dateTimeOffset = ServiceStartup.ExtensionInitTime;
+
+		Logger.LogDebug("[{Method}] RPTFileDirectory : {path}, StartTimeOffset : {dateTimeOffset:F}", nameof(GetCurrentRpt), RPTFileDirectory, dateTimeOffset);
+
+		var fileInfo = Util.GetDirectoryFiles(RPTFileDirectory)
+			.Where(
+				x => x.Extension == ".rpt" && dateTimeOffset > x.CreationTime
+			)
+			.MaxBy(x => x.CreationTime);
+
+		return fileInfo?.FullName ?? throw new FileNotFoundException($"No file exist in : {RPTFileDirectory}");
 	}
 }

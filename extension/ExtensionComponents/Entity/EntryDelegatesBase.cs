@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text;
+using ArmaExtension.NET.RV;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -8,30 +10,78 @@ namespace ExtensionComponents.Entity;
 
 public abstract class EntryDelegatesBase
 {
-	protected static ILogger<EntryDelegatesBase> Logger { get; set; } = NullLogger<EntryDelegatesBase>.Instance;
-	protected EntryDelegatesBase(ILogger<EntryDelegatesBase> logger)
+	protected static ILogger<EntryDelegatesBase> Logger { get; private set; } = NullLogger<EntryDelegatesBase>.Instance;
+	protected readonly IServiceProvider ServiceProvider;
+	protected EntryDelegatesBase(
+		ILogger<EntryDelegatesBase> logger,
+		IServiceProvider serviceProvider
+	)
 	{
 		Logger = logger;
+		ServiceProvider = serviceProvider;
 	}
-	public required Dictionary<byte[], nint>.AlternateLookup<ReadOnlySpan<byte>> ActionsDict;
 
-	public Dictionary<byte[], nint>.AlternateLookup<ReadOnlySpan<byte>> GetActionsMap<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>() where T : EntryDelegatesBase
+	public delegate RVResult RegistryAction(IServiceProvider sp, in RVMethod method, string[] args);
+	private delegate RVResult InnerRegistryAction<in T>(T instance, in RVMethod method, string[] args) where T : EntryDelegatesBase;
+
+	private readonly Dictionary<byte[], RegistryAction> _actionsDict = new(Utf8ByteArrayComparer.Ordinal);
+	protected Dictionary<byte[], RegistryAction>.AlternateLookup<ReadOnlySpan<byte>> Actions;
+
+	public virtual RVResult Execute(in RVMethod method)
+	{
+		var input = method.GetFunctionBuffer();
+
+		//- Trying find the action
+		if (!Actions.TryGetValue(input, out var action))
+		{
+			var functionString = method.GetFunctionString();
+			throw new NullReferenceException($"Function \"{functionString}\" is not exist.");
+		}
+
+		var argsStringArray = method.GetArgStringArray();
+		Logger.LogDebug("Function Found! Passing arguments ([{args}], {ArgsCount})", argsStringArray, argsStringArray.Length);
+		return action(ServiceProvider, in method, argsStringArray);
+	}
+
+	public unsafe void GetActionsMap<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>() where T : EntryDelegatesBase
 	{
 		var actionType = typeof(T);
-		var methods = actionType.GetMethods(BindingFlags.Static | BindingFlags.NonPublic)
-			.Where(m => m.ReturnType == typeof(int));
+		var instanceMethods = actionType.GetMethods(
+				BindingFlags.NonPublic |
+				BindingFlags.Instance |
+		  		BindingFlags.DeclaredOnly
+			);
 
-#if DEBUG
+	//- Filtering signatures
+	var methods = instanceMethods
+		.Where(m =>
+		{
+			var p = m.GetParameters();
+			if (p.Length < 1) return false;
+
+			var paramCheck = p[0].ParameterType == typeof(RVMethod).MakeByRefType();
+			var returnCheck = m.ReturnType == typeof(RVResult);
+
+			return paramCheck && returnCheck;
+		}).ToArray();
+
 		foreach (var method in methods)
+		{
 			Logger.LogDebug("{ActionsMapName} : {MethodName}", nameof(GetActionsMap), method.Name);
-#endif
-		Logger.LogInformation("({FuncName}) => {ActionTypeName} registered {Count} key(s).", nameof(GetActionsMap), actionType.FullName, methods.Count());
 
-		return methods.ToDictionary(
-			prop => Encoding.UTF8.GetBytes(prop.Name),
-			prop => prop.MethodHandle.GetFunctionPointer(),
-			Utf8ByteArrayComparer.Ordinal
-		).GetAlternateLookup<ReadOnlySpan<byte>>();
+			var name = Encoding.UTF8.GetBytes(method.Name);
+			var innerDelegate = method.CreateDelegate<InnerRegistryAction<T>>();
+			_actionsDict[name] = (sp, in rvMethod, args) =>
+			{
+				//- Get DI <T> service
+				var instance = sp.GetRequiredService<EntryDelegatesBase>();
+				return innerDelegate((T)instance, in rvMethod, args);
+			};
+		}
+		Logger.LogInformation("({FuncName}) => {ActionTypeName} registered {Count} key(s).", nameof(GetActionsMap), actionType.FullName, methods.Length);
+
+		//- Update AlterLookup
+		Actions = _actionsDict.GetAlternateLookup<ReadOnlySpan<byte>>();
 	}
 
 	public sealed class Utf8ByteArrayComparer : IEqualityComparer<byte[]>, IAlternateEqualityComparer<ReadOnlySpan<byte>, byte[]>

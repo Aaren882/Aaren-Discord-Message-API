@@ -45,7 +45,7 @@ internal static class DiscordBotAdminModalRespondHelper
 		};
 		var modalComponent = new DiscordDto.ModalComponent(simpleAction.ModalTitle, simpleAction.ModalType.ToString())
 		{
-			components = [
+			Components = [
 				CreateSessionSelectMenuComponent(simpleAction), 
 				label
 			]
@@ -56,7 +56,7 @@ internal static class DiscordBotAdminModalRespondHelper
 	{
 		var modalComponent = new DiscordDto.ModalComponent(simpleAction.ModalTitle, simpleAction.ModalType.ToString())
 		{
-			components = [
+			Components = [
 				CreateSessionSelectMenuComponent(simpleAction)
 			]
 		};
@@ -66,7 +66,7 @@ internal static class DiscordBotAdminModalRespondHelper
 	{
 		var modalComponent = new DiscordDto.ModalComponent(simpleAction.ModalTitle, simpleAction.ModalType.ToString())
 		{
-			components = [
+			Components = [
 				CreateSessionSelectMenuComponent(simpleAction)
 			]
 		};
@@ -83,7 +83,7 @@ internal static class DiscordBotAdminModalRespondHelper
 		};
 		var modalComponent = new DiscordDto.ModalComponent(simpleAction.ModalTitle, simpleAction.ModalType.ToString())
 		{
-			components = [
+			Components = [
 				CreateSessionSelectMenuComponent(simpleAction),
 				label
 			]
@@ -101,7 +101,7 @@ internal static class DiscordBotAdminModalRespondHelper
 		};
 		var modalComponent = new DiscordDto.ModalComponent(simpleAction.ModalTitle, simpleAction.ModalType.ToString())
 		{
-			components = [
+			Components = [
 				CreateSessionSelectMenuComponent(simpleAction),
 				label
 			]
