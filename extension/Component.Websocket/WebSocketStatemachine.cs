@@ -37,15 +37,12 @@ public class WebSocketStateMachine(
 
 	public OperationalState State
 	{
-		get
+		get => (_webSocket) switch
 		{
-			return (_webSocket) switch
-			{
-				null => OperationalState.Empty,
-				{ State: WebSocketState.Open } => _processing ? OperationalState.Working : OperationalState.Idle,
-				_ => OperationalState.Abort
-			};
-		}
+			null => OperationalState.Empty,
+			{ State: WebSocketState.Open } => _processing ? OperationalState.Working : OperationalState.Idle,
+			_ => OperationalState.Abort
+		};
 	}
 
 	public Task StartAsync(WebSocket webSocket)
@@ -174,10 +171,6 @@ public class WebSocketStateMachine(
 
 	public ValueTask DisposeAsync()
 	{
-		// Cancel any active ReceiveAsync blocking calls
-		// InternalCts.Cancel();
-		// InternalCts.Dispose();
-
 		// Dispose the native WebSocket resources
 		_webSocket?.Dispose();
 		_webSocket = null;
