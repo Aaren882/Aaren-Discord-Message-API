@@ -23,12 +23,12 @@ public class ServiceRequestHandler(
 
 	internal ValueTask AddRequestAsync(Arma3PayloadServiceRequest request)
 	{
-		ArgumentNullException.ThrowIfNull(ServiceInteractions);
+		ArgumentNullException.ThrowIfNull(ServiceInteractions.WsClient);
 		return channel.Writer.WriteAsync(request);
 	}
 	internal bool TryAddRequest(Arma3PayloadServiceRequest request)
 	{
-		ArgumentNullException.ThrowIfNull(ServiceInteractions);
+		ArgumentNullException.ThrowIfNull(ServiceInteractions.WsClient);
 		return channel.Writer.TryWrite(request);
 	}
 
