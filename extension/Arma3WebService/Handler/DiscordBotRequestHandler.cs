@@ -44,9 +44,10 @@ public sealed class DiscordBotRequestHandler(
 					var content = "```ts\n";
 					using (StreamReader sr = new(writeStream))
 					{
-						while (!sr.EndOfStream)
+						var line = await sr.ReadLineAsync();
+						while (line is not null)
 						{
-							content += (await sr.ReadLineAsync())?.Trim(' ', '\r', '\n');
+							content += line.Trim(' ', '\r', '\n');
 							content += "\n";
 						}
 					}
