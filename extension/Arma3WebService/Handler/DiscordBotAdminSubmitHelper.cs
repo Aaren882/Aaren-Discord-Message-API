@@ -3,7 +3,6 @@ using System.Net.Mime;
 using System.Net.WebSockets;
 using Arma3WebService.DBContext.Repositories;
 using Arma3WebService.Entity.DiscordBotAction;
-using Arma3WebService.Extensions;
 using Arma3WebService.Models;
 using Components.Entity;
 using Discord;
@@ -48,7 +47,6 @@ internal static class DiscordBotAdminSubmitHelper
 			.WithFooter("System Logger")
 			.WithCurrentTimestamp();
 
-		// _ = channel.SendMessageAsync(embed: embedBuilder.Build()).ConfigureAwait(false);
 		await channel.SendMessageAsync(embed: embedBuilder.Build());
 	}
 	private static readonly HttpClient _httpClient = new();
@@ -91,20 +89,21 @@ internal static class DiscordBotAdminSubmitHelper
 				.WithFooter("System Logger")
 				.WithCurrentTimestamp();
 
-			_ = component.RespondAsync($"`Mod List update Completed !` \n\n {url}", ephemeral: true)
-				.ConfigureAwait(false);
+			//- Send ModList to Admin Logging channel
 			var message = await channel.SendFileAsync(
 				content,
 				attachment.Filename,
 				embed: embedBuilder.Build()
 			);
-
 			serverIdentity.modListMessageId = message.Id;
 		}
 
 		//- Update Save into DB
 		await identityRepository.UpdateServerIdentityAsync(serverIdentity);
 		await identityRepository.DbContext.SaveChangesAsync();
+
+		//- Respond Request
+		await component.RespondAsync($"`Mod List update Completed !` \n\n {url}", ephemeral: true);
 
 		return (sessionName, null);
 	}
@@ -151,8 +150,8 @@ internal static class DiscordBotAdminSubmitHelper
 	}
 	private static async Task<(string sessionName, string? additionMessage)> AdminMpCommand(SocketModal component, DiscordBotAdminSimpleAction simpleAction, IServiceProvider serviceProvider)
 	{
-		var password = Environment.GetEnvironmentVariable("AdminPassword");
-		if (password is null) throw new Exception("Missing AdminPassword (make sure password is set in environment variables)");
+		var password = Environment.GetEnvironmentVariable("AdminPassword") ??
+			throw new Exception("Missing AdminPassword (make sure password is set in environment variables)");
 
 		var webSocketService = serviceProvider.GetRequiredService<IWebSocketService>();
 		var sessionName = GetSelectedSession(component);
