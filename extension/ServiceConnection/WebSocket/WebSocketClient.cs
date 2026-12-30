@@ -55,7 +55,7 @@ public sealed class WebsocketClient(
 
 		logger.LogInformation("Sent Binary: {File}", filePath);
 	}
-	public async ValueTask SendRptLinesAsync(string accessName, string filePath, Arma3PayloadBinary payloadBinary, int linesCount)
+	public async ValueTask SendRptLinesAsync(string accessName, string filePath, Arma3PayloadBinary payloadBinary, int requestLinesCount)
 	{
 		ArgumentNullException.ThrowIfNull(WebSocketStateMachine, nameof(WebSocketStateMachine));
 
@@ -65,45 +65,44 @@ public sealed class WebsocketClient(
 			return;
 		}
 
-		logger.LogInformation("Sending RPT : {linesCount} lines", linesCount);
+		logger.LogInformation("Sending RPT : {requestLinesCount} lines", requestLinesCount);
 
 		var sw = Stopwatch.StartNew();
 		await using var fileStream = File.Open(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
 
-		var lastLines = await GetLastLinesAsync(fileStream, linesCount);
+		var lastLines = await GetLastLinesAsync(fileStream, requestLinesCount);
 
 		var identifier = payloadBinary.GetIdentifier(accessName);
-		var lineCount = lastLines.Count;
+		var lineCount = lastLines.Length;
 		var charCount = 0;
 
 		Arma3PayloadBinaryContent content;
 		ReadOnlyMemory<byte> bytes;
-		foreach (var (line, i) in lastLines.Select((value, i) => (value, i)))
+		for (int i = 0; i < lineCount; i++)
 		{
-			var wLine = line + "\n";
-			charCount += wLine.Length;
+			var line = lastLines[i];
+			charCount += line.Length;
 
-			if (charCount > 1980)
-			{
-				logger.LogWarning("SendRptLines has reached limit: \"{line}\".", line);
-				lineCount = i;
-				break;
-			}
-
-			content = new(identifier, Encoding.UTF8.GetBytes(wLine), false);
+			content = new(identifier, Encoding.UTF8.GetBytes(line), false);
 			bytes = content.ToJsonBytes();
 			await WebSocketStateMachine.SendMessageAsync(bytes, WebSocketMessageType.Binary, true);
 		}
-		logger.LogInformation("SendRptLines [{lineCount}]: {filePath}", lineCount, filePath);
 
+		//- Send finish payload
 		content = new(identifier, [], true);
 		bytes = content.ToJsonBytes();
 		await WebSocketStateMachine.SendMessageAsync(bytes, WebSocketMessageType.Binary, true);
-
 		sw.Stop();
+
+		if (lineCount != requestLinesCount)
+		{
+			var lastLine = lastLines[0].Trim('\n');
+			logger.LogWarning("SendRptLines has reached limit: \"{lastLine}\".", lastLine);
+		}
+		logger.LogInformation("SendRptLines [{lineCount}]: {filePath}", lineCount, filePath);
 		logger.LogInformation("{Function} Execution took: {Milliseconds} ms", nameof(SendRptLinesAsync), sw.ElapsedMilliseconds);
 
-		static async Task<List<string>> GetLastLinesAsync(FileStream stream, int count)
+		static async Task<string[]> GetLastLinesAsync(FileStream stream, int count)
 		{
 			if (count <= 0) return [];
 			using StreamReader reader = new(stream, Encoding.UTF8);
@@ -115,7 +114,28 @@ public sealed class WebsocketClient(
 				if (queue.Count == count) queue.Dequeue();
 				queue.Enqueue(line);
 			}
-			return [.. queue];
+
+			//- From the last line
+			const int lengthRestrict = 1950;
+			var charCount = 0;
+
+			Stack<string> stack = new (queue);
+			queue.Clear(); //- Clear queue
+
+			for (int i = 0; i < stack.Count; i++)
+			{
+				var lastLine = stack.Pop();
+				var wLine = lastLine + '\n';
+				queue.Enqueue(wLine);
+
+				charCount += wLine.Length;
+				if (charCount > lengthRestrict)
+				{
+					queue.TrimExcess();
+					break;
+				}
+			}
+			return [.. queue.Reverse()];
 		}
 	}
 	public async Task StartAsync(string uri, string? authToken)
