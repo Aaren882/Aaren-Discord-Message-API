@@ -126,15 +126,14 @@ public sealed class WebsocketClient(
 			{
 				var lastLine = stack.Pop();
 				var wLine = lastLine + '\n';
+				charCount += wLine.Length;
 				queue.Enqueue(wLine);
 
-				charCount += wLine.Length;
 				if (charCount > lengthRestrict)
-				{
-					queue.TrimExcess();
 					break;
-				}
 			}
+			queue.TrimExcess();
+
 			return [.. queue.Reverse()];
 		}
 	}
