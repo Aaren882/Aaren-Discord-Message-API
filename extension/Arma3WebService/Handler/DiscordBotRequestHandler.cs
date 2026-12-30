@@ -59,7 +59,6 @@ public sealed class DiscordBotRequestHandler(
 				}
 
 				logger.LogInformation("{Function} - \"{FileName}\" uploaded.", nameof(ReceiveRptLineAction), metaData.FileName);
-				DiscordBotAdminSubmitHelper.SubmittedModalSockets.Remove(request.RequestGuildId, out _);
 			}
 			catch (TimeoutException)
 			{
@@ -68,6 +67,10 @@ public sealed class DiscordBotRequestHandler(
 			catch (OverflowException ex)
 			{
 				logger.LogWarning(ex.Message);
+			}
+			finally
+			{
+				DiscordBotAdminSubmitHelper.SubmittedModalSockets.Remove(request.RequestGuildId, out _);
 			}
 		}
 		else
@@ -103,11 +106,14 @@ public sealed class DiscordBotRequestHandler(
 					);
 				}
 				logger.LogInformation("{Function} - RPT File \"{FileName}\" Uploaded.", nameof(RptFileAction), metaData.FileName);
-				DiscordBotAdminSubmitHelper.SubmittedModalSockets.Remove(request.RequestGuildId, out _);
 			}
 			catch (TimeoutException)
 			{
 				logger.LogWarning("{Function} - SubmitModal Request timeout !!", nameof(ReceiveRptLineAction));
+			}
+			finally
+			{
+				DiscordBotAdminSubmitHelper.SubmittedModalSockets.Remove(request.RequestGuildId, out _);
 			}
 		}
 		else
