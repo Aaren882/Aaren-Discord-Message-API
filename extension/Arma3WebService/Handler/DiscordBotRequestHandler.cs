@@ -14,8 +14,8 @@ public sealed class DiscordBotRequestHandler(
 		var ActionType = payload.ActionType;
 		ReceivedAction action = (ActionType) switch
 		{
-			1 => ReceiveRptLineAction,
-			2 => RptFileAction,
+			Arma3PayloadServiceRequest.RequestType.printLog => ReceiveRptLineAction,
+			Arma3PayloadServiceRequest.RequestType.ExportLog => RptFileAction,
 			_ => throw new IndexOutOfRangeException($"Received unknown ActionType: {ActionType}")
 		};
 

@@ -126,11 +126,17 @@ public record Arma3PayloadFlatJsonString
 
 public record Arma3PayloadServiceRequest
 (
-	ushort ActionType,
+	Arma3PayloadServiceRequest.RequestType ActionType,
 	string RequestGuildId,
 	Arma3Payload? Payload = null
 ) : Arma3Payload
 {
+	public enum RequestType : ushort
+	{
+		printLog,
+		ExportLog,
+	}
+
 	[JsonIgnore]
 	public override Arma3PayLoadType Type => Arma3PayLoadType.ServiceRequest;
 };

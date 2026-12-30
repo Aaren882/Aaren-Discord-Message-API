@@ -126,7 +126,7 @@ internal static class DiscordBotAdminSubmitHelper
 			return;
 		}*/
 		SubmittedModalSockets[guildId] = component;
-		Arma3PayloadServiceRequest command = new(1, guildId);
+		Arma3PayloadServiceRequest command = new(Arma3PayloadServiceRequest.RequestType.printLog, guildId);
 		await websocketServer!.SendAsync(command.ToJsonBytes(), WebSocketMessageType.Text, true);
 
 		return (sessionName, null);
@@ -144,7 +144,7 @@ internal static class DiscordBotAdminSubmitHelper
 		var guildId = $"{component.GuildId}";
 		SubmittedModalSockets[guildId] = component;
 
-		var command = new Arma3PayloadServiceRequest(2, guildId);
+		Arma3PayloadServiceRequest command = new(Arma3PayloadServiceRequest.RequestType.ExportLog, guildId);
 		await websocketServer!.SendAsync(command.ToJsonBytes(), WebSocketMessageType.Text, true);
 
 		return (sessionName, null);

@@ -45,7 +45,7 @@ public class ServiceRequestHandler(
 		Func<ValueTask>? task = null;
 		switch (request.ActionType)
 		{
-			case 1: //- Send Rpt lines
+			case Arma3PayloadServiceRequest.RequestType.printLog: //- Send Rpt lines
 				Arma3PayloadBinary RptLineMetaData = new
 				(
 					RPTFileInfo.Name,
@@ -55,7 +55,7 @@ public class ServiceRequestHandler(
 				request = request with { Payload = RptLineMetaData };
 				task = () => ServiceInteractions.WsClient.SendRptLinesAsync(ServiceInteractions!.AccessName, RptDir, RptLineMetaData, 50);
 				break;
-			case 2: //- RequestRpt
+			case Arma3PayloadServiceRequest.RequestType.ExportLog: //- RequestRpt
 
 				// Send Metadata (as text message)
 				Arma3PayloadBinary BinaryMetaData = new
