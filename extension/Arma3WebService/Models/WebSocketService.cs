@@ -8,7 +8,7 @@ using Discord;
 
 namespace Arma3WebService.Models;
 
-public record struct Arma3RemoteCommand(string gameId, Arma3PayloadCallBack payload);
+public record Arma3RemoteCommand(string gameId, Arma3PayloadCallBack payload);
 
 public interface IWebSocketService
 {

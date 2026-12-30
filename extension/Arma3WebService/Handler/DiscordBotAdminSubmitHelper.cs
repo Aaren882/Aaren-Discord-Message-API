@@ -160,14 +160,13 @@ internal static class DiscordBotAdminSubmitHelper
 		var componentCustomId = simpleAction.ModalType.GetComponentCustomId().First();
 		var inputComponent = component.Data.Components.First(x => string.Equals(x.CustomId, componentCustomId, StringComparison.OrdinalIgnoreCase));
 
-		var remoteCommand = new Arma3RemoteCommand
-		{
-			gameId = sessionName,
-			payload = new Arma3PayloadCallBack(
+		Arma3RemoteCommand remoteCommand = new(
+			sessionName,
+			new Arma3PayloadCallBack(
 				nameof(AdminMpCommand),
 				$"""[["{password}", "{inputComponent.Value}"], "{component.User.GlobalName}", "{component.User.Id}"]"""
 			)
-		};
+		);
 
 		await webSocketService.InvokeArmaCallBack(remoteCommand);
 		await component.RespondAsync($"`\"{nameof(AdminMpCommand)}\" => \"{sessionName}\" Completed !`", ephemeral: true);
@@ -186,11 +185,11 @@ internal static class DiscordBotAdminSubmitHelper
 		var inputComponent = component.Data.Components.First(x => string.Equals(x.CustomId, componentCustomId, StringComparison.OrdinalIgnoreCase));
 
 		var data = $"[\"{inputComponent.Value}\", \"{component.User.GlobalName}\", \"{component.User.Id}\"]";
-		var remoteCommand = new Arma3RemoteCommand
-		{
-			gameId = sessionName,
-			payload = new Arma3PayloadCallBack(nameof(AdminBroadcast), data)
-		};
+		Arma3RemoteCommand remoteCommand = new
+		(
+			sessionName,
+			new Arma3PayloadCallBack(nameof(AdminBroadcast), data)
+		);
 		await webSocketService.InvokeArmaCallBack(remoteCommand);
 		await component.RespondAsync($"`\"{nameof(AdminBroadcast)}\" => \"{sessionName}\" Completed !`", ephemeral: true);
 
