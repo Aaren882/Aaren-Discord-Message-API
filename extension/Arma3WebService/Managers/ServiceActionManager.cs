@@ -54,7 +54,18 @@ public sealed class ServiceActionManager(
 
 		try
 		{
-			await requestHandler.OnReceived(connection, payload);
+			var result = await requestHandler.OnReceived(connection, payload);
+			var identity = connection.websocketContext.GetIdentity();
+
+			switch (result)
+			{
+				case { Exception: not null }:
+					logger.LogError(result.Exception, "\"{identity}\" throws, Code: {code} -> \"{message}\".", identity, result.Code, result.Message);
+					break;
+				case { Message: not null }:
+					logger.LogWarning("\"{identity}\" throws, Code: {code} -> \"{message}\".", identity, result.Code, result.Message);
+					break;
+			}
 		}
 		catch (Exception e)
 		{

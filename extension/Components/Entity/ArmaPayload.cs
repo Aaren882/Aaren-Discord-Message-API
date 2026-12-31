@@ -34,6 +34,35 @@ public abstract record Arma3Payload
 		=> JsonSerializer.Serialize(this, Arma3PayloadJsonSerializerContext.Default.Arma3Payload);
 	public ReadOnlyMemory<byte> ToJsonBytes()
 		=> JsonSerializer.SerializeToUtf8Bytes(this, Arma3PayloadJsonSerializerContext.Default.Arma3Payload);
+
+	public A3Result Ok(string? message = null, int code = 0)
+	{
+		return new(
+			this,
+			true,
+			code,
+			message
+		);
+	}
+	/* public A3Result Fail(string message, params object?[] args)
+	{
+		return new(
+			this,
+			true,
+			1,
+			string.Format(message, args)
+		);
+	} */
+	public A3Result Fail(string message, Exception? exception = null, int code = 1)
+	{
+		return new(
+			this,
+			false,
+			code: code,
+			message: message,
+			exception: exception
+		);
+	}
 }
 
 public record Arma3PayloadJson
