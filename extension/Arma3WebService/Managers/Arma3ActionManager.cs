@@ -14,10 +14,15 @@ public interface IArma3ActionManager
 public sealed class Arma3ActionManager(
 	ILogger<Arma3ActionManager> Logger,
 	ServiceActionManager ServiceAction,
-	IDiscordBotService DiscordBotService,
-	Channel<ActionPayload> _ActionChannel
+	IDiscordBotService DiscordBotService
 ) : BackgroundService, IArma3ActionManager
 {
+	private readonly Channel<ActionPayload> _ActionChannel = Channel.CreateBounded<ActionPayload>(
+		new BoundedChannelOptions(1000)
+		{
+			SingleReader = true,
+		}
+	);
 	public ValueTask EnqueueActionAsync(WebsocketServer connection, Arma3Payload payload)
 	{
 		Logger.LogTrace("[Writer] Start writing Channel. Channel Hash: {Hash}", _ActionChannel.GetHashCode());

@@ -6,12 +6,17 @@ using static Arma3WebService.Managers.BinaryStreamManager;
 namespace Arma3WebService.Managers;
 
 public sealed class BinaryStreamManager(
-	ILogger<BinaryStreamManager> Logger,
-	Channel<Arma3PayloadBinaryContent> _contentChannel,
-	ConcurrentDictionary<string, Content> ContentDictionary,
-	ConcurrentDictionary<string, Channel<Arma3PayloadBinaryContent>> ContentChannelDictionary
+	ILogger<BinaryStreamManager> Logger
 ) : BackgroundService
 {
+	private readonly ConcurrentDictionary<string, Content> ContentDictionary = new();
+	private readonly ConcurrentDictionary<string, Channel<Arma3PayloadBinaryContent>> ContentChannelDictionary = new();
+	private readonly Channel<Arma3PayloadBinaryContent> _contentChannel = Channel.CreateBounded<Arma3PayloadBinaryContent>(
+		new BoundedChannelOptions(200)
+		{
+			SingleReader = true,
+		}
+	);
 	public sealed record class Content(
 		Arma3PayloadBinary metaData,
 		Stream writeStream,

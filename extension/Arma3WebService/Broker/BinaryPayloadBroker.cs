@@ -7,10 +7,15 @@ namespace Arma3WebService.Broker;
 
 public sealed class BinaryPayloadBroker(
 	ILogger<BinaryPayloadBroker> Logger,
-	BinaryStreamManager binaryStreamManager,
-	Channel<BinaryPayload> _BinaryChannel
+	BinaryStreamManager binaryStreamManager
 ) : BackgroundService
 {
+	private readonly Channel<BinaryPayload> _BinaryChannel = Channel.CreateBounded<BinaryPayload>(
+		new BoundedChannelOptions(100)
+		{
+			SingleReader = true,
+		}
+	);
 	public ValueTask BinaryAction(WebsocketServer connection, Arma3PayloadBinary payload)
 	{
 		Logger.LogInformation("Receiving metaData for binary file '{Payload}'", payload);

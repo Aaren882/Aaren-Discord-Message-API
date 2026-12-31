@@ -63,22 +63,6 @@ namespace Arma3WebService
 			builder.Services.AddScoped(sp =>
 				sp.GetRequiredService<IDbContextFactory<ServiceDbContext>>().CreateDbContext());
 
-			builder.Services.AddSingleton<Channel<ActionPayload>>(_ => Channel.CreateBounded<ActionPayload>(new BoundedChannelOptions(1000)
-			{
-				SingleReader = true,
-			}));
-			builder.Services.AddSingleton<Channel<BinaryPayload>>(_ => Channel.CreateBounded<BinaryPayload>(new BoundedChannelOptions(100)
-			{
-				SingleReader = true,
-			}));
-
-			builder.Services.AddSingleton<Channel<Arma3PayloadBinaryContent>>(_ => Channel.CreateUnbounded<Arma3PayloadBinaryContent>(new UnboundedChannelOptions
-			{
-				SingleReader = true,
-			}));
-			builder.Services.AddSingleton<ConcurrentDictionary<string, Content>>(_ => new());
-			builder.Services.AddSingleton<ConcurrentDictionary<string, Channel<Arma3PayloadBinaryContent>>>(_ => new());
-
 			//- Add Services
 			builder.Services.AddSingleton(new DiscordSocketClient(
 				new DiscordSocketConfig
@@ -87,30 +71,58 @@ namespace Arma3WebService
 					LogLevel = LogSeverity.Info
 				}
 			));
-			builder.Services.AddSingleton(x => new InteractionService(x.GetRequiredService<DiscordSocketClient>(), new InteractionServiceConfig
-			{
-				LogLevel = LogSeverity.Info,
-				DefaultRunMode = RunMode.Async
-			}));
+			builder.Services.AddSingleton(x => new InteractionService(
+				x.GetRequiredService<DiscordSocketClient>(),
+				new InteractionServiceConfig
+				{
+					LogLevel = LogSeverity.Info,
+					DefaultRunMode = RunMode.Async
+				})
+			);
 
 			//- Bot Background Services
-			builder.Services.AddSingleton<IDiscordBotService, DiscordBotService>();
-			builder.Services.AddSingleton<AdminConsoleManager>();
+			builder.Services
+				.AddSingleton<IDiscordBotService, DiscordBotService>()
+				.AddHostedService<DiscordBotService>(
+					sp => (DiscordBotService)sp.GetRequiredService<IDiscordBotService>()
+				);
+			builder.Services
+				.AddSingleton<AdminConsoleManager>()
+				.AddHostedService<AdminConsoleManager>(
+					sp => sp.GetRequiredService<AdminConsoleManager>()
+				);
+			builder.Services.AddSingleton<DiscordBotRequestHandler>();
 
 			//- Websocket Services
 			builder.Services
 				.AddScoped<WebsocketServer>()
 				.AddScoped<WebSocketPayloadProcessor>()
 				.AddScoped<IWebSocketDataAssembler, BackgroundWebSocketDataAssembler>();
-			builder.Services.AddSingleton<DiscordBotRequestHandler>();
-			builder.Services.AddSingleton<IWebSocketService, WebSocketService>();
-			builder.Services.AddSingleton<BinaryStreamManager>();
-			builder.Services.AddSingleton<UpdateDBActionBroker>();
-			builder.Services.AddSingleton<BinaryPayloadBroker>();
-			builder.Services.AddSingleton<IArma3ActionManager, Arma3ActionManager>();
+
+			builder.Services
+				.AddSingleton<IWebSocketService, WebSocketService>()
+				.AddHostedService<WebSocketService>(
+					sp => (WebSocketService)sp.GetRequiredService<IWebSocketService>()
+				);
+			builder.Services
+				.AddSingleton<BinaryStreamManager>()
+				.AddHostedService<BinaryStreamManager>(
+					sp => sp.GetRequiredService<BinaryStreamManager>()
+				);
+			builder.Services
+				.AddSingleton<BinaryPayloadBroker>()
+				.AddHostedService<BinaryPayloadBroker>(
+					sp => sp.GetRequiredService<BinaryPayloadBroker>()
+				);
+			builder.Services
+				.AddSingleton<IArma3ActionManager, Arma3ActionManager>()
+				.AddHostedService<Arma3ActionManager>(
+					sp => (Arma3ActionManager)sp.GetRequiredService<IArma3ActionManager>()
+				);
 			builder.Services.AddSingleton<WebsocketContextEntityFactory>();
 			builder.Services.AddSingleton<ServiceActionManager>();
 			builder.Services.AddSingleton<RemoteStateManager>();
+			builder.Services.AddSingleton<UpdateDBActionBroker>();
 
 			//- DB Repos
 			builder.Services.AddScoped<IServerInfoTemplateRepository, ServerInfoTemplateRepository>();
@@ -121,14 +133,14 @@ namespace Arma3WebService
 			builder.Services.AddScoped<JwtHelpers>();
 
 			// Add services to the container.
-			builder.Services.AddHostedService<DiscordBotService>();
-			builder.Services.AddHostedService<AdminConsoleManager>();
+			// builder.Services.AddHostedService<DiscordBotService>();
+			// builder.Services.AddHostedService<AdminConsoleManager>();
 			//- Register Bot Service -//
 
-			builder.Services.AddHostedService<WebSocketService>();
-			builder.Services.AddHostedService<BinaryStreamManager>();
-			builder.Services.AddHostedService<BinaryPayloadBroker>();
-			builder.Services.AddHostedService<Arma3ActionManager>();
+			// builder.Services.AddHostedService<WebSocketService>();
+			// builder.Services.AddHostedService<BinaryStreamManager>();
+			// builder.Services.AddHostedService<BinaryPayloadBroker>();
+			// builder.Services.AddHostedService<Arma3ActionManager>();
 			//- Register Connection Services -//
 
 			builder.Services.AddControllers();
