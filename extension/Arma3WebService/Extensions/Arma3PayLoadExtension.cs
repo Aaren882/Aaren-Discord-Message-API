@@ -19,10 +19,6 @@ public static class Arma3PayLoadExtension
 		IServerInfoTemplateRepository infoRepository
 	)
 	{
-		/* await using (var dbContext = await dbContextFactory.CreateDbContextAsync())
-		{
-		} */
-
 		logger.LogInformation("Invoking : {Type}", action.Type);
 		await action.Run(serviceProvider, identityRepository, infoRepository);
 		logger.LogInformation("Invoked : {Type}", action.Type);
