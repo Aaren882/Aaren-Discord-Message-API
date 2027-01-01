@@ -15,7 +15,7 @@ public class ServiceRequestHandler(
 	private readonly Channel<Arma3PayloadServiceRequest> channel = Channel.CreateBounded<Arma3PayloadServiceRequest>(
 		new BoundedChannelOptions(100)
 		{
-			SingleReader = true,
+			SingleReader = false,
 			SingleWriter = true,
 			FullMode = BoundedChannelFullMode.Wait
 		}
@@ -84,24 +84,44 @@ public class ServiceRequestHandler(
 	protected override async Task ExecuteAsync(CancellationToken stoppingToken)
 	{
 		logger.LogInformation("{Service} service started. HashCode : {HashCode}, Thread : {ThreadID}", nameof(ServiceRequestHandler), channel.GetHashCode(), Environment.CurrentManagedThreadId);
-		await foreach (var request in channel.Reader.ReadAllAsync(stoppingToken))
+
+		try
 		{
-			try
-			{
-				await GetRespond(request);
-			}
-			catch (ArgumentNullException ex)
-			{
-				logger.LogWarning(ex, "Request processing failed due to null argument.");
-			}
-			catch (ArgumentOutOfRangeException ex)
-			{
-				logger.LogWarning(ex, "Invalid request.");
-			}
-			catch (Exception ex)
-			{
-				logger.LogError(ex, "An error occurred while processing the request.");
-			}
+			await Parallel.ForEachAsync<Arma3PayloadServiceRequest>(
+				channel.Reader.ReadAllAsync(stoppingToken),
+				new ParallelOptions()
+				{
+					MaxDegreeOfParallelism = 5,
+					CancellationToken = stoppingToken
+				},
+				async (request, ct) =>
+				{
+					try
+					{
+						await GetRespond(request);
+					}
+					catch (ArgumentNullException ex)
+					{
+						logger.LogWarning(ex, "Request processing failed due to null argument.");
+					}
+					catch (ArgumentOutOfRangeException ex)
+					{
+						logger.LogWarning(ex, "Invalid request.");
+					}
+					catch (Exception ex)
+					{
+						logger.LogError(ex, "An error occurred while processing the request.");
+					}
+				}
+			);
+		}
+		catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+		{
+			logger.LogInformation("{Service} shutdown gracefully.", nameof(ServiceRequestHandler));
+		}
+		catch (Exception ex)
+		{
+			logger.LogError(ex, "FATAL: \"{Service}\" Something went wrong.", nameof(ServiceRequestHandler));
 		}
 	}
 }
