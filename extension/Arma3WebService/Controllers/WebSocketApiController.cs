@@ -35,7 +35,7 @@ public class WebSocketApiController(
 			return Unauthorized("No Identity is specified.");
 
 		//- Implement new Framework
-		await websocketWorker.StartAsync(context, [webSocketService.Cts.Token , context.RequestAborted]);
+		await websocketWorker.StartAsync(context, webSocketService.Cts.Token, context.RequestAborted);
 
 		return new EmptyResult();
 	}
