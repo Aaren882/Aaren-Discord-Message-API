@@ -80,7 +80,7 @@ public sealed class Arma3ActionManager(
 				_ActionChannel.Reader.ReadAllAsync(stoppingToken),
 				new ParallelOptions()
 				{
-					MaxDegreeOfParallelism = 1,
+					MaxDegreeOfParallelism = 16,
 					CancellationToken = stoppingToken
 				},
 				async (action, ct) => await GetAction(action)
