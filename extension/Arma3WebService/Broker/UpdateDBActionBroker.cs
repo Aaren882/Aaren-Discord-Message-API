@@ -10,15 +10,14 @@ public class UpdateDBActionBroker(
 	IServiceScopeFactory scopeFactory
 )
 {
-	public async Task AddAsync(WebsocketServer connection, Arma3PayloadUpdateDB PayloadUpdate)
+	public Task AddAsync(WebsocketServer connection, Arma3PayloadUpdateDB PayloadUpdate)
 	{
 		var DBConfigAction = PayloadUpdate.DBConfigAction;
-		var task = (DBConfigAction) switch
+		return (DBConfigAction) switch
 		{
 			UpdateAndSaveProfile ActionPayload => UpdateAndSaveProfile(connection, ActionPayload),
 			_ => throw new IndexOutOfRangeException(nameof(DBConfigAction))
 		};
-		await task;
 	}
 	private async Task UpdateAndSaveProfile(WebsocketServer connection, UpdateAndSaveProfile ActionPayload)
 	{
