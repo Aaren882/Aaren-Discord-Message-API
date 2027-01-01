@@ -20,7 +20,9 @@ public sealed class Arma3ActionManager(
 	private readonly Channel<ActionPayload> _ActionChannel = Channel.CreateBounded<ActionPayload>(
 		new BoundedChannelOptions(1000)
 		{
-			SingleReader = true,
+			SingleReader = false,
+			SingleWriter = true,
+			FullMode = BoundedChannelFullMode.Wait
 		}
 	);
 	public ValueTask EnqueueActionAsync(WebsocketServer connection, Arma3Payload payload)
@@ -71,12 +73,18 @@ public sealed class Arma3ActionManager(
 	protected override async Task ExecuteAsync(CancellationToken stoppingToken)
 	{
 		Logger.LogInformation("{Service} service started. HashCode : {HashCode}, Thread : {ThreadID}", nameof(Arma3ActionManager), _ActionChannel.GetHashCode(), Environment.CurrentManagedThreadId);
+
 		try
 		{
-			await foreach (var action in _ActionChannel.Reader.ReadAllAsync(stoppingToken))
-			{
-				await GetAction(action);
-			}
+			await Parallel.ForEachAsync<ActionPayload>(
+				_ActionChannel.Reader.ReadAllAsync(stoppingToken),
+				new ParallelOptions()
+				{
+					MaxDegreeOfParallelism = 1,
+					CancellationToken = stoppingToken
+				},
+				async (action, ct) => await GetAction(action)
+			);
 		}
 		catch (OperationCanceledException)
 		{
