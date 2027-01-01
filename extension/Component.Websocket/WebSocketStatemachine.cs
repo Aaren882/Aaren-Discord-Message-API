@@ -171,11 +171,7 @@ public class WebSocketStateMachine(
 
 	public ValueTask DisposeAsync()
 	{
-		// Dispose the native WebSocket resources
-		_webSocket?.Dispose();
-		_webSocket = null;
-		_mainLoop = null;
-
+		Dispose();
 		GC.SuppressFinalize(this); // Tell GC this is manual GC
 		return ValueTask.CompletedTask;
 	}
