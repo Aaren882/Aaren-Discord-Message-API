@@ -33,10 +33,6 @@ public class WebsocketWorker(
 	{
 		if (WebSocketStateMachine is not null) throw new InvalidOperationException("Websocket Connection is already Established...");
 
-		//- Create new Scope for New connection
-		// await using var serviceScope = ScopeFactory.CreateAsyncScope();
-		// WebSocketStateMachine = serviceScope.ServiceProvider.GetRequiredService<WebSocketStateMachine>();
-
 		return new(
 			serviceProvider.GetRequiredService<ILogger<WebSocketStateMachine>>(),
 			this
@@ -49,7 +45,6 @@ public class WebsocketWorker(
 	}
 	public virtual Task StartAsync(WebSocket webSocket, params CancellationToken[] cts)
 	{
-		// WebSocketStateMachine = new(this, Logger, cts);
 		Cts = CancellationTokenSource.CreateLinkedTokenSource(cts);
 		WebSocketStateMachine = CreateWebSocketStateMachine();
 		return WebSocketStateMachine.StartAsync(webSocket);
@@ -93,12 +88,6 @@ public class WebsocketWorker(
 
 		DataAssembler.AssembleStream = null; //- Clean up written Stream
 	}
-
-	// public abstract ValueTask PostReceived(Stream assembledStream, WebSocketMessageType messageType);
-	/* protected virtual void PostDisconnect()
-	{
-		WebSocketStateMachine = null;
-	} */
 
 	public async ValueTask DisposeAsync()
 	{
